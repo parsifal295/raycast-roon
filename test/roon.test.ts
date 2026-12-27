@@ -13,15 +13,18 @@ import {
   filterItems,
   playAction,
   playlistCovers,
+  searcher,
 } from "../src/browse.ts";
 import type { Holder } from "../src/roon.ts";
 import { findCovers, libraryPictures } from "../src/covers.ts";
 import {
   applyQueue,
+  canPlay,
   checkVolume,
   emptyState,
   escapeMarkdown,
   formatTime,
+  isPlaying,
   menuTitle,
   nextRepeat,
   pickZone,
@@ -32,6 +35,7 @@ import {
   volumeLabel,
   type Zone,
 } from "../src/view.ts";
+import { isMuted, stepVolume, toggleMute } from "../src/volume.ts";
 
 const require = createRequire(import.meta.url);
 const zone = (id: string, state: Zone["state"], title?: string): Zone => ({
@@ -47,6 +51,28 @@ test("picks the playing zone, and only the named zone when one is set", () => {
   assert.equal(pickZone(zones, " desk ")?.zone_id, "Desk");
   assert.equal(pickZone(zones, "Kitchen"), undefined);
   assert.equal(pickZone([zone("Desk", "stopped")]), undefined);
+});
+
+test("offers play unless Roon refuses it, and always offers to stop", () => {
+  assert.equal(canPlay(zone("Desk", "paused")), true);
+  assert.equal(canPlay({ ...zone("Desk", "stopped"), is_play_allowed: false }), false);
+  // What Roon reports while live radio plays.
+  assert.equal(canPlay({ ...zone("Desk", "playing"), is_play_allowed: false }), true);
+});
+
+test("stays with the zone whose music has just been paused", () => {
+  const zones = (study: Zone["state"]) => [zone("Kitchen", "paused", "a"), zone("Study", study, "b")];
+  assert.equal(pickZone(zones("paused"))?.zone_id, "Kitchen");
+  assert.equal(pickZone(zones("paused"), undefined, "Study")?.zone_id, "Study");
+  assert.equal(targetZone(zones("paused"), undefined, "Study")?.zone_id, "Study");
+  // Music that plays goes first, and so does the zone the user has chosen.
+  assert.equal(pickZone(zones("loading"), undefined, "Kitchen")?.zone_id, "Study");
+  assert.equal(pickZone(zones("paused"), "Kitchen", "Study")?.zone_id, "Kitchen");
+  assert.equal(pickZone([zones("paused")[0], zone("Study", "stopped")], undefined, "Study")?.zone_id, "Kitchen");
+  assert.deepEqual(
+    (["playing", "loading", "paused", "stopped"] as const).map((state) => isPlaying(zone("Desk", state))),
+    [true, true, false, false],
+  );
 });
 
 test("drops the repeated work name from classical titles", () => {
@@ -167,15 +193,15 @@ test("opens and plays from any level the user went back to", async () => {
   await session.open(a.items[1], a.list!.level);
   const b = await session.open(root.items[1], root.list!.level);
   assert.equal(b.items[0].title, "Play B");
-  await session.play(b.items[1], b.list!.level);
-  await session.play(b.items[0], b.list!.level);
-  await session.play(root.items[0], root.list!.level);
+  await session.play(b.items[1], b.list!.level, "Desk");
+  await session.play(b.items[0], b.list!.level, "Desk");
+  await session.play(root.items[0], root.list!.level, "Desk");
   assert.deepEqual(played, ["B track > Play Now", "Play B > Play Now", "Play A > Play Now"]);
-  await assert.rejects(session.play(root.items[2], root.list!.level), /choose what to play/);
+  await assert.rejects(session.play(root.items[2], root.list!.level, "Desk"), /choose what to play/);
 
   const c = await session.open(root.items[3], root.list!.level);
   assert.equal(c.items[0].title, "Play C");
-  assert.equal(await session.play(root.items[3], root.list!.level), "Play Now");
+  assert.equal(await session.play(root.items[3], root.list!.level, "Desk"), "Play Now");
   assert.equal(played.at(-1), "Play C > Play Now");
 });
 
@@ -358,6 +384,73 @@ test("filters by words, ignoring accents, with title starts first", () => {
   assert.equal(find(" ").length, 4);
 });
 
+test("mutes and unmutes a group by the outputs that can be muted", async () => {
+  const on = { type: "number", value: 20, is_muted: false };
+  const off = { ...on, is_muted: true };
+  const infrared = { type: "incremental" };
+  // Presses Toggle Mute on a zone with these outputs, and tells what is sent and shown.
+  const press = async (...volumes: (object | undefined)[]) => {
+    const outputs = volumes.map((volume, index) => ({
+      output_id: `${index}`,
+      display_name: `Output ${index}`,
+      volume,
+    }));
+    const sent: [string, boolean][] = [];
+    const roon = {
+      mute: async (output: { output_id: string }, muted: boolean) => void sent.push([output.output_id, muted]),
+    };
+    const group = { ...zone("Desk", "playing"), outputs } as Zone;
+    const message = await toggleMute(roon, group).catch((error) => error.message);
+    return [isMuted(group), message, ...sent];
+  };
+  assert.deepEqual(await press(on), [false, "Muted", ["0", true]]);
+  assert.deepEqual(await press(off, on), [false, "Muted", ["0", true], ["1", true]]);
+  assert.deepEqual(await press(on, infrared), [false, "Muted, except Output 1", ["0", true]]);
+  assert.deepEqual(await press(off, infrared), [true, "Unmuted", ["0", false]]);
+  assert.deepEqual(await press(infrared, undefined, on), [false, "Muted, except Output 0, Output 1", ["2", true]]);
+  assert.deepEqual(await press(infrared), [false, "Desk only supports volume up and down"]);
+  assert.deepEqual(await press(undefined), [false, "Desk has a fixed volume"]);
+  assert.deepEqual(await press(), [false, "Desk has a fixed volume"]);
+});
+
+test("plays in the zone chosen at the start, also when another zone takes over", async () => {
+  let current = "Desk";
+  const sent: (string | undefined)[] = [];
+  const levels = [
+    [{ title: "Kind of Blue", hint: "list", item_key: "album" }],
+    [{ title: "Play Album", hint: "action_list", item_key: "choices" }],
+    [{ title: "Play Now", hint: "action", item_key: "now" }],
+  ];
+  let level = 0;
+  const list = () => ({ title: "", count: levels[level].length, level });
+  const session = new BrowseSession(
+    {
+      browse: async ({ item_key, pop_all, pop_levels = 0, zone_or_output_id }) => {
+        sent.push(zone_or_output_id);
+        // Someone starts music in the other room after every single request.
+        current = current === "Desk" ? "Kitchen" : "Desk";
+        if (item_key === "now") return { action: "none" };
+        level = pop_all ? 0 : level - pop_levels + (item_key ? 1 : 0);
+        return { action: "list", list: list() };
+      },
+      load: async () => ({ items: levels[level], offset: 0, list: list() }),
+    },
+    "browse",
+    () => current,
+  );
+  const { items } = await session.root();
+  await session.open(items[0], 0);
+  sent.length = 0;
+  current = "Desk";
+  assert.equal(await session.play(items[0], 0, "Desk"), "Play Now");
+  assert.deepEqual(sent, ["Desk", "Desk", "Desk", "Desk"]);
+
+  // What is opened afterwards follows the current zone again.
+  current = "Kitchen";
+  await session.root();
+  assert.equal(sent.at(-1), "Kitchen");
+});
+
 test("shows titles as plain text and volume with its unit", () => {
   assert.equal(escapeMarkdown("1. *Largo* [Live] #2"), "1\\. \\*Largo\\* \\[Live\\] \\#2");
   const label = (volume?: object) => volumeLabel({ output_id: "1", display_name: "Amp", volume } as never);
@@ -369,33 +462,39 @@ test("shows titles as plain text and volume with its unit", () => {
 
 test("skips searches that were replaced while waiting", async () => {
   const sent: unknown[] = [];
+  const sessions = new Set<string>();
   const list = { title: "Search", count: 0, level: 0 };
-  const session = new BrowseSession(
-    {
-      browse: async ({ input }) => {
-        sent.push(input);
-        return { action: "list", list };
-      },
-      load: async () => ({ items: [], offset: 0, list }),
+  const api: BrowseApi = {
+    browse: async ({ input, multi_session_key }) => {
+      sent.push(input);
+      sessions.add(multi_session_key);
+      return { action: "list", list };
     },
-    "search",
-  );
+    load: async () => ({ items: [], offset: 0, list }),
+  };
+  const find = searcher(() => new BrowseSession(api, "search"));
   let current = "li";
-  const search = (text: string) => session.root((current = text), () => current !== text);
-  await Promise.all([search("li"), search("lis"), search("lisa")]);
+  const search = (text: string) => find((current = text), () => current !== text);
+  const [outdated, , found] = await Promise.all([search("li"), search("lis"), search("lisa")]);
   assert.deepEqual(sent, ["lisa"]);
+  assert.equal(outdated.session, undefined);
+  assert.ok(found.session);
+
+  // The next search does not touch the results that are still on screen.
+  await search("lisa ono");
+  assert.deepEqual([sent.length, sessions.size], [2, 2]);
 });
 
 test("runs exactly the action asked for, and nothing else when it is missing", async () => {
   const { api, played } = fakeBrowse();
   const session = new BrowseSession(api, "browse");
   const root = await session.root();
-  assert.equal(await session.play(root.items[0], 0, "Queue A"), "Queue A");
+  assert.equal(await session.play(root.items[0], 0, "Desk", "Queue A"), "Queue A");
   assert.deepEqual(played, ["Play A > Queue A"]);
-  await assert.rejects(session.play(root.items[1], 0, "Start Radio"), /does not offer "Start Radio"/);
+  await assert.rejects(session.play(root.items[1], 0, "Desk", "Start Radio"), /does not offer "Start Radio"/);
   assert.equal(played.length, 1);
   // The position is still known after the refusal.
-  assert.equal(await session.play(root.items[1], 0), "Play Now");
+  assert.equal(await session.play(root.items[1], 0, "Desk"), "Play Now");
 });
 
 test("never picks an unrelated item to play", () => {
@@ -478,6 +577,7 @@ function fakeCore(port = 0) {
   const core = {
     server,
     controls: [] as string[],
+    volume: [] as object[],
     searches: [] as string[],
     registrations: 0,
     // How long the next connections take before they can register.
@@ -527,6 +627,10 @@ function fakeCore(port = 0) {
       if (name.endsWith("/load")) {
         reply("COMPLETE", "Success", { items: [{ title: core.searches.at(-1), hint: "list" }], offset: 0, list: {} });
       }
+      if (name.endsWith("/change_volume")) {
+        core.volume.push(JSON.parse(payload));
+        reply("COMPLETE", "Success", {});
+      }
       if (name.endsWith("/control")) {
         core.controls.push(JSON.parse(payload).control);
         reply("COMPLETE", "Success", {});
@@ -554,6 +658,16 @@ test("pairs, saves the token, follows zone changes and sends controls", { timeou
   assert.equal(saved.tokens.core, "secret");
   await roon.control(roon.zones[0], "next");
   assert.deepEqual(core.controls, ["next"]);
+  // An output with only plus and minus has no step size, so Roon wants another mode for it.
+  const outputs = [
+    { output_id: "amp", display_name: "Amp", volume: { type: "number", value: 20, step: 2 } },
+    { output_id: "infrared", display_name: "Infrared", volume: { type: "incremental" } },
+  ];
+  assert.equal(await stepVolume(roon, { ...zone("Desk", "playing"), outputs }, -1), "Volume Down");
+  assert.deepEqual(core.volume, [
+    { output_id: "amp", how: "relative_step", value: -1 },
+    { output_id: "infrared", how: "relative", value: -1 },
+  ]);
 
   core.push({ zones_changed: [zone("Desk", "paused", "second")] });
   await until(() => roon.zones[0].now_playing.three_line.line1 === "second");
@@ -709,7 +823,7 @@ test("repeats what was lost on the way to an action, but never the action", asyn
     if (lose-- === 1) throw new Error("NetworkError");
     return browse(options);
   };
-  assert.equal(await session.play(root.items[0], 0), "Play Now");
+  assert.equal(await session.play(root.items[0], 0, "Desk"), "Play Now");
   assert.equal(played.length, 1);
 
   api.browse = async (options) => {
@@ -717,7 +831,7 @@ test("repeats what was lost on the way to an action, but never the action", asyn
     if (played.length === 2) throw new Error("NetworkError");
     return result;
   };
-  await assert.rejects(session.play(root.items[0], 0), /NetworkError/);
+  await assert.rejects(session.play(root.items[0], 0, "Desk"), /NetworkError/);
   assert.equal(played.length, 2);
 });
 
