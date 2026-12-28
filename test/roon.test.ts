@@ -28,10 +28,12 @@ import {
   menuTitle,
   nextRepeat,
   pickZone,
+  progressBar,
   remaining,
   shortTitle,
   splitTitle,
   targetZone,
+  upNext,
   volumeLabel,
   type Zone,
 } from "../src/view.ts";
@@ -130,6 +132,34 @@ test("applies queue changes in order", () => {
   );
 });
 
+test("lists what plays after the current track, without repeating the work", () => {
+  const item = (id: number, line1: string, length?: number) => ({ queue_item_id: id, length, three_line: { line1 } });
+  const queue = [
+    item(1, "Trio: Bolling: Trio: I. Allegro", 60),
+    item(2, "Trio: Bolling: Trio: II. Adagio", 492),
+    item(3, "Waltz: Ma: Waltz: I. Slow", 200),
+    item(4, "Waltz: Ma: Waltz: II. Fast"),
+    item(5, "Yesterday", 125),
+    item(6, "Yesterday", 125),
+  ];
+  assert.deepEqual(upNext(queue, "Trio: Bolling: Trio: I. Allegro", 3), [
+    { id: 2, title: "II. Adagio", length: 492 },
+    { id: 3, title: "Waltz: I. Slow", length: 200 },
+    { id: 4, title: "II. Fast", length: undefined },
+  ]);
+  // The second track plays already, but the queue still starts with the first.
+  assert.deepEqual(upNext(queue, "Trio: Bolling: Trio: II. Adagio", 1), [
+    { id: 3, title: "Waltz: I. Slow", length: 200 },
+  ]);
+  // The same song twice has no movement that could stand for it.
+  assert.deepEqual(upNext(queue, "Waltz: Ma: Waltz: II. Fast", 3), [
+    { id: 5, title: "Yesterday", length: 125 },
+    { id: 6, title: "Yesterday", length: 125 },
+  ]);
+  assert.deepEqual(upNext(queue, "A station", 3), []);
+  assert.deepEqual(upNext([], "Yesterday", 3), []);
+});
+
 test("accepts only volume levels the output supports", () => {
   const output = (volume?: object) => ({ output_id: "1", display_name: "Amp", volume }) as never;
   const db = { type: "db", min: -80, max: 0, hard_limit_max: -10 };
@@ -143,6 +173,14 @@ test("cycles repeat and formats times", () => {
   assert.deepEqual((["disabled", "loop", "loop_one"] as const).map(nextRepeat), ["loop", "loop_one", "disabled"]);
   assert.equal(formatTime(65), "1:05");
   assert.equal(formatTime(3725), "1:02:05");
+});
+
+test("always shows the knob on the progress bar", () => {
+  assert.equal(progressBar(0, 1258), "●───────────────");
+  assert.equal(progressBar(492, 1258), "━━━━━━●─────────");
+  assert.equal(progressBar(1258, 1258), "━━━━━━━━━━━━━━━●");
+  assert.equal(progressBar(1300, 1258), "━━━━━━━━━━━━━━━●");
+  assert.equal(progressBar(30, 60, 5), "━━●──");
 });
 
 // A tree of items behind Roon's server-side stack. Running an action closes the levels opened for it.

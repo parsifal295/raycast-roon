@@ -1,6 +1,11 @@
 # Roon Changelog
 
-## [Initial Version] - {PR_MERGE_DATE}
+## [New Now Playing Screen] - {PR_MERGE_DATE}
+
+- See a progress bar, the time left and the next tracks in Now Playing
+- The widget shows the zone used last, also after another command was used
+
+## [Initial Version] - 2026-12-28
 
 - See the current track with its cover, full title and progress
 - Search Roon, browse the library, and play playlists and live radio

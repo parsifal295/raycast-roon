@@ -44,7 +44,7 @@ Roon Labs와 관계없는 비공식 확장입니다. Roon은 Roon Labs LLC의 �
 
 | 명령 | 하는 일 |
 |---|---|
-| Now Playing | 커버, 잘리지 않은 제목, 아티스트, 앨범, 진행 시간. 재생 조작은 모두 `⌘K`에 있음 |
+| Now Playing | 커버, 잘리지 않은 제목, 아티스트, 앨범, 진행 시간, 다음 곡. 재생 조작은 모두 `⌘K`에 있음 |
 | Search Roon | 라이브러리와 스트리밍 서비스를 검색해서 재생 |
 | Browse Library | 앨범, 아티스트, 장르, 작곡가 등을 둘러보기 |
 | Play Playlist | 플레이리스트 재생 |
@@ -136,6 +136,7 @@ Roon Labs와 관계없는 비공식 확장입니다. Roon은 Roon Labs LLC의 �
 | `src/run.ts` | 연결해서 동작 하나를 실행하고 결과를 알림 |
 | `src/connect.tsx` | 최초 승인용 명령 |
 | `src/use-roon.ts` | 화면과 위젯의 연결 상태 |
+| `src/use-queue.ts` | 현재 존의 대기열. Show Queue와 Now Playing이 함께 사용 |
 | `src/roon.ts` | Roon 서버 탐색, 연결, 존, 대기열, 재생 제어 |
 | `src/view.ts` | 존 선택, 제목 줄이기, 볼륨 검사 |
 | `src/store.ts` | 승인 토큰과 선택한 존 저장 |

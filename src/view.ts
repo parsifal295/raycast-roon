@@ -75,6 +75,17 @@ export function splitTitle(title: string): [string, string | undefined] {
   return [work, movement.join(": ") || undefined];
 }
 
+// The zone and the queue arrive separately, so the playing track is looked up instead of taken to be the first one.
+export function upNext(queue: QueueItem[], current: string, max: number) {
+  const start = queue.findIndex((item) => item.three_line.line1 === current) + 1;
+  if (!start) return [];
+  return queue.slice(start, start + max).map(({ queue_item_id: id, length, three_line: { line1 } }, index) => {
+    const [work, movement] = splitTitle(line1);
+    const [previousWork] = splitTitle(queue[start + index - 1].three_line.line1);
+    return { id, title: movement && work === previousWork ? movement : shortTitle(line1), length };
+  });
+}
+
 export const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
 // For the narrow menu bar. The work gives way first, since the movement is what changes from track to track.
@@ -129,6 +140,11 @@ export function checkVolume(output: Output, input: string): number {
 export function formatTime(seconds: number): string {
   const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds % 60)];
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+
+export function progressBar(position: number, length: number, width = 16): string {
+  const played = Math.round(Math.min(position / length, 1) * (width - 1));
+  return `${"━".repeat(played)}●${"─".repeat(width - 1 - played)}`;
 }
 
 // Titles are plain text, so characters with a meaning in Markdown are escaped.

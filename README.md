@@ -44,7 +44,7 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 
 | Command | What it does |
 |---|---|
-| Now Playing | Cover, full title, artists, album and progress, with all playback controls under `⌘K` |
+| Now Playing | Cover, full title, artists, album, progress and the next tracks, with all playback controls under `⌘K` |
 | Search Roon | Search your library and streaming services, and play what you find |
 | Browse Library | Browse albums, artists, genres, composers and more |
 | Play Playlist | Play one of your playlists |
@@ -136,6 +136,7 @@ The authorization token is saved in Raycast's LocalStorage.
 | `src/run.ts` | Connects, runs one action and reports the result |
 | `src/connect.tsx` | Command for the first authorization |
 | `src/use-roon.ts` | Connection state for the views and the widget |
+| `src/use-queue.ts` | Queue of the current zone, for Show Queue and Now Playing |
 | `src/roon.ts` | Server discovery, connection, zones, queue, playback control |
 | `src/view.ts` | Zone selection, titles, volume checks |
 | `src/store.ts` | Saves the authorization token and the chosen zone |
