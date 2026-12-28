@@ -134,6 +134,7 @@ test("applies queue changes in order", () => {
 
 test("lists what plays after the current track, without repeating the work", () => {
   const item = (id: number, line1: string, length?: number) => ({ queue_item_id: id, length, three_line: { line1 } });
+  const track = (line1: string, length?: number) => ({ length, three_line: { line1 } });
   const queue = [
     item(1, "Trio: Bolling: Trio: I. Allegro", 60),
     item(2, "Trio: Bolling: Trio: II. Adagio", 492),
@@ -142,22 +143,34 @@ test("lists what plays after the current track, without repeating the work", () 
     item(5, "Yesterday", 125),
     item(6, "Yesterday", 125),
   ];
-  assert.deepEqual(upNext(queue, "Trio: Bolling: Trio: I. Allegro", 3), [
-    { id: 2, title: "II. Adagio", length: 492 },
-    { id: 3, title: "Waltz: I. Slow", length: 200 },
-    { id: 4, title: "II. Fast", length: undefined },
+  assert.deepEqual(upNext(queue, track("Trio: Bolling: Trio: I. Allegro", 60), 3), [
+    { id: 2, label: "Up Next", title: "II. Adagio", length: 492 },
+    { id: 3, label: "Then", title: "Waltz: I. Slow", length: 200 },
+    { id: 4, label: "Then", title: "II. Fast", length: undefined },
   ]);
   // The second track plays already, but the queue still starts with the first.
-  assert.deepEqual(upNext(queue, "Trio: Bolling: Trio: II. Adagio", 1), [
-    { id: 3, title: "Waltz: I. Slow", length: 200 },
+  assert.deepEqual(upNext(queue, track("Trio: Bolling: Trio: II. Adagio", 492), 1), [
+    { id: 3, label: "Up Next", title: "Waltz: I. Slow", length: 200 },
   ]);
   // The same song twice has no movement that could stand for it.
-  assert.deepEqual(upNext(queue, "Waltz: Ma: Waltz: II. Fast", 3), [
-    { id: 5, title: "Yesterday", length: 125 },
-    { id: 6, title: "Yesterday", length: 125 },
+  assert.deepEqual(upNext(queue, track("Waltz: Ma: Waltz: II. Fast", 90), 3), [
+    { id: 5, label: "Up Next", title: "Yesterday", length: 125 },
+    { id: 6, label: "Then", title: "Yesterday", length: 125 },
   ]);
-  assert.deepEqual(upNext(queue, "A station", 3), []);
-  assert.deepEqual(upNext([], "Yesterday", 3), []);
+  assert.deepEqual(upNext(queue, track("A station"), 3), []);
+  assert.deepEqual(upNext([], track("Yesterday", 125), 3), []);
+});
+
+test("does not pass the next work off as the next movement", () => {
+  const item = (id: number, line1: string, length: number) => ({ queue_item_id: id, length, three_line: { line1 } });
+  const queue = [item(1, "Piano Concerto No. 1, Op. 15", 2034), item(2, "Piano Concerto No. 2, Op. 19", 1750)];
+  const next = { id: 2, title: "Piano Concerto No. 2, Op. 19", length: 1750 };
+  const movement = { length: 823, three_line: { line1: "Concerto No. 1 Op. 15: 1. Allegro con brio" } };
+  assert.deepEqual(upNext(queue, movement, 3), [{ ...next, label: "After This Work" }]);
+  // A work with a single movement is followed by the next one.
+  assert.deepEqual(upNext(queue, { ...movement, length: 2034 }, 3), [{ ...next, label: "Up Next" }]);
+  // Longer than what is in front of the queue, so the queue has not caught up yet.
+  assert.deepEqual(upNext(queue, { ...movement, length: 2035 }, 3), []);
 });
 
 test("accepts only volume levels the output supports", () => {

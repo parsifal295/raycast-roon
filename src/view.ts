@@ -76,13 +76,21 @@ export function splitTitle(title: string): [string, string | undefined] {
 }
 
 // The zone and the queue arrive separately, so the playing track is looked up instead of taken to be the first one.
-export function upNext(queue: QueueItem[], current: string, max: number) {
-  const start = queue.findIndex((item) => item.three_line.line1 === current) + 1;
-  if (!start) return [];
+// Roon may also queue a classical work as one item, which has a title of its own and the length of all movements.
+export function upNext(queue: QueueItem[], playing: NonNullable<Zone["now_playing"]>, max: number) {
+  const found = queue.findIndex((item) => item.three_line.line1 === playing.three_line.line1);
+  const first = queue[0]?.length ?? 0;
+  // Live radio has no length, and the queue does not play after it.
+  const track = playing.length || Infinity;
+  if (found < 0 && first < track) return [];
+  const start = Math.max(found, 0) + 1;
+  // Roon does not tell which movements are left, so the next item is not what plays right after this one.
+  const label = found < 0 && first > track ? "After This Work" : "Up Next";
   return queue.slice(start, start + max).map(({ queue_item_id: id, length, three_line: { line1 } }, index) => {
     const [work, movement] = splitTitle(line1);
     const [previousWork] = splitTitle(queue[start + index - 1].three_line.line1);
-    return { id, title: movement && work === previousWork ? movement : shortTitle(line1), length };
+    const title = movement && work === previousWork ? movement : shortTitle(line1);
+    return { id, label: index ? "Then" : label, title, length };
   });
 }
 

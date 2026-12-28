@@ -4,6 +4,7 @@ import { open, showFailure } from "./run";
 import { useQueue } from "./use-queue";
 import { connect, useRoon } from "./use-roon";
 import {
+  cut,
   escapeMarkdown,
   formatTime,
   isPlaying as isZonePlaying,
@@ -19,6 +20,8 @@ import { isMuted as isZoneMuted, mutable, stepVolume, toggleMute } from "./volum
 // The window has room for this many rows. The action bar hides the next one.
 const MAX_ROWS = 7;
 const MAX_NEXT = 3;
+// About what fits. Raycast would cut from the middle, where a concerto or symphony has its number.
+const NEXT_WIDTH = 32;
 
 export default function NowPlaying() {
   const { roon, zone, isConnected, isLoading, empty } = useRoon();
@@ -79,7 +82,7 @@ export default function NowPlaying() {
   const playback = [shuffle && "Shuffle", loop !== "disabled" && `Repeat ${REPEAT_LABELS[loop]}`].filter(Boolean);
   const rows = 2 + [hasProgress, hasVolume, playback.length].filter(Boolean).length;
   // With Repeat Track, the same track comes next and not the queue.
-  const next = loop === "loop_one" ? [] : upNext(queue ?? [], line1, Math.min(MAX_ROWS - rows, MAX_NEXT));
+  const next = loop === "loop_one" ? [] : upNext(queue ?? [], playing, Math.min(MAX_ROWS - rows, MAX_NEXT));
   const run = (task: () => Promise<unknown>) => () => task().catch(showFailure);
 
   return (
@@ -107,11 +110,11 @@ export default function NowPlaying() {
           {hasVolume ? <Detail.Metadata.Label title="Volume" text={outputs.map(volumeLabel).join(", ")} /> : null}
           {playback.length ? <Detail.Metadata.Label title="Playback" text={playback.join(", ")} /> : null}
           {next.length ? <Detail.Metadata.Separator /> : null}
-          {next.map((track, index) => (
+          {next.map(({ id, label, title, length }) => (
             <Detail.Metadata.Label
-              key={track.id}
-              title={[index ? "Then" : "Up Next", track.length && formatTime(track.length)].filter(Boolean).join(" · ")}
-              text={track.title}
+              key={id}
+              title={[label, length && formatTime(length)].filter(Boolean).join(" · ")}
+              text={cut(title, NEXT_WIDTH)}
             />
           ))}
         </Detail.Metadata>
