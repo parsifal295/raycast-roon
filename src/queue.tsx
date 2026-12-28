@@ -20,8 +20,11 @@ export default function Queue() {
         key={item.queue_item_id}
         title={line1}
         subtitle={line2}
-        // Raycast filters by title only, unless told otherwise.
-        keywords={`${line2 ?? ""} ${line3 ?? ""}`.split(/[\s/]+/).filter(Boolean)}
+        // Raycast filters by title only, unless told otherwise, and misses a word in quotes such as "Emperor".
+        keywords={[line1, line2, line3]
+          .join(" ")
+          .split(/[^\p{L}\p{N}]+/u)
+          .filter(Boolean)}
         icon={item.image_key ? cover(roon!.imageUrl(item.image_key)) : Icon.Music}
         accessories={item.length ? [{ text: formatTime(item.length) }] : []}
         actions={
