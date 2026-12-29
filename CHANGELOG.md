@@ -1,5 +1,11 @@
 # Roon Changelog
 
+## [Quicklinks and Raycast AI] - {PR_MERGE_DATE}
+
+- Create a Quicklink for an album, playlist or station with ⌘⇧L, and play it without opening a list, always in one zone or in the current one
+- The new Play Quicklink command runs these Quicklinks and has to stay turned on
+- Ask Raycast AI to find and play music, to say what is playing, and to pause, skip or change the volume in a zone (needs a paid Raycast plan)
+
 ## [New Now Playing Screen] - {PR_MERGE_DATE}
 
 - See a progress bar, the time left and the next tracks in Now Playing

@@ -51,6 +51,7 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 | Browse Library | Browse albums, artists, genres, composers and more |
 | Play Playlist | Play one of your playlists |
 | Play Live Radio | Play one of your stations |
+| Play Quicklink | Runs your [Quicklinks](#quicklinks) for albums, playlists and stations. Keep it turned on |
 | Show Queue | See up to 100 queued tracks and play from any of them |
 | Select Zone | Choose the zone to control, or move the music to another zone |
 | Menu Bar Player | Current track in the menu bar, with playback, volume, zone and the next 10 queued tracks in its menu. The title can be turned off in the settings |
@@ -62,6 +63,7 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 
 - In a list, `Enter` opens an artist or album and plays a track. `⌘K` shows the rest.
 - For albums and tracks, `⌘⇧N` plays next, `⌘⇧A` adds to the queue and `⌘⇧R` starts radio.
+- For albums, your playlists and stations, `⌘⇧L` creates a [Quicklink](#quicklinks).
 - `Play Now` on an artist or composer shuffles their music, because Roon offers no plain play there.
 - `Set Volume` uses the scale Roon shows for the zone, such as 0 to 100 or decibels.
 - Roon queues a classical work as one item. Now Playing then shows what comes `After This Work`, because Roon does not tell which movements are left.
@@ -73,6 +75,40 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 By default, commands and the widget stay with the zone you used last, so you can pause and resume in the same room. They move to another zone when music starts there and yours is not playing. A zone that was playing already takes over after an hour.
 If your zone is gone, or nothing has been used yet, commands use a zone that is playing. If nothing is playing and it is not clear which zone you mean, they ask you to choose one instead of starting music in a room you did not mean.
 A zone chosen in `Select Zone` is used for everything until you choose `Automatic` again. If that zone is missing, nothing falls back to another zone, so you cannot control music in another room by mistake. Grouping, ungrouping or renaming a zone in Roon keeps the choice.
+
+## Quicklinks
+
+A Quicklink plays an album, a playlist or a station without opening a list.
+
+1. Select the music in `Search Roon`, `Browse Library`, `Play Playlist` or `Play Live Radio` and press `⌘⇧L`, or choose `Create Quicklink` under `⌘K`.
+2. If you have several zones, choose where it plays: always in one zone, such as `Living Room`, or in the `Current Zone`, which is the one that the other commands use.
+3. Raycast opens its form with everything filled in. Save it, and the Quicklink is in the Raycast search.
+4. A hotkey or an alias is a separate step in Raycast: select the Quicklink in the search, press `⌘K`, and choose `Set Hotkey` or `Set Alias` under `Configure Command`.
+
+- If the music is no longer in Roon, nothing plays, and a message says so. Nothing similar is played instead.
+- An album is recognized by its title, artist and cover. If Roon only has it with another cover, nothing plays, because it may be another recording. Create the Quicklink again to use that one.
+- Two playlists or stations with the same name cannot be told apart, so neither is played. Give them different names in Roon.
+- If the zone of a Quicklink is not available, nothing plays, and no other zone takes its place. If the zone is in a group, the whole group plays.
+- If you press another Quicklink while the first one is still searching, only the last one plays.
+- A Quicklink does not change what you chose in `Select Zone`.
+- All Quicklinks run through the `Play Quicklink` command. If you turn it off in the Raycast settings, they stop working.
+- In search results, only albums have the action, because a playlist found there may not be one of yours.
+
+## Raycast AI
+
+Only this part needs a paid Raycast plan. Everything else works without one. Mention `@roon` in Raycast AI and say what you want:
+
+```
+@roon play Mahler 2 conducted by Bernstein in the living room
+@roon play my Jazz playlist
+@roon what is playing?
+@roon turn it down a bit
+```
+
+- Before music starts or the volume is set to an exact level, a card shows what will happen and in which zone. Check it, because the AI can misunderstand you. Pausing, skipping, muting and turning the volume up or down work without a card.
+- Only what was found in Roon is played, and only in the zone on the card. If that recording or zone is gone by then, nothing plays.
+- The AI is told to ask when several performers fit, when nothing fits, or when it is not clear which room you mean.
+- It cannot add to the queue, move music to another zone or change playlists.
 
 ## Widget
 
@@ -104,6 +140,7 @@ The widget is designed for classical music, where titles and artists are long. T
 
 - macOS and a Raycast version with widget support (tested on 2.18.1)
 - A Roon Server running on the same network
+- A paid Raycast plan, only for [Raycast AI](#raycast-ai)
 
 ## First run: authorize in Roon
 
@@ -137,6 +174,10 @@ The authorization token is saved in Raycast's LocalStorage.
 | `src/browse.ts` | Position in Roon's browse lists, and finding the play action |
 | `src/icons.ts` | Icons and covers in lists |
 | `src/run.ts` | Connects, runs one action and reports the result |
+| `src/music.ts` | Finds an album, playlist or station again and plays it, for Quicklinks and the AI |
+| `src/components/create-quicklink.tsx` | The action that creates a Quicklink |
+| `src/tools/`, `src/ai.ts` | Tools for Raycast AI, one file per tool, and what they share |
+| `ai.yaml` | Instructions and evals for Raycast AI |
 | `src/connect.tsx` | Command for the first authorization |
 | `src/use-roon.ts` | Connection state for the views and the widget |
 | `src/use-queue.ts` | Queue of the current zone, for Show Queue and Now Playing |
