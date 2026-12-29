@@ -21,6 +21,7 @@ import {
   applyQueue,
   canPlay,
   checkVolume,
+  distinct,
   emptyState,
   escapeMarkdown,
   findZone,
@@ -92,6 +93,8 @@ test("stays with the zone used last, until music starts somewhere else", () => {
   assert.equal(pick(rooms("paused", "paused").slice(0, 1)), undefined);
   assert.equal(pick(rooms("paused", "playing").slice(0, 1)), "Kids");
   assert.equal(pick(rooms("paused", "playing"), { name: "Study" }), "Kids");
+  // An earlier version saved the name alone, and the zone has been ungrouped since.
+  assert.equal(pick(rooms("paused", "stopped").slice(1), { name: "Study + 1" }), "Study");
   assert.deepEqual(
     (["playing", "loading", "paused", "stopped"] as const).map((state) => isPlaying(zone("Desk", state))),
     [true, true, false, false],
@@ -113,7 +116,10 @@ test("tells music that starts in another room from music that played there all a
   // They stop, and start again.
   const again = watch([20, "playing", "playing"], [30, "paused", "playing"], [40, "paused", "paused"]);
   assert.equal(pick(again, 50, "paused", "playing"), "Kids");
-  assert.equal(watch([20, "playing", "paused"]), used);
+  // A long opera counts as use until it ends.
+  const opera = watch([20, "playing", "playing"], [100, "playing", "playing"], [170, "stopped", "playing"]);
+  assert.equal(pick(opera, 200, "stopped", "playing"), "Study");
+  assert.equal(followRecent(used, rooms("playing", "paused"), 0.5 * minute), used);
   // A zone that is gone keeps its entry.
   assert.equal(followRecent(used, rooms("playing", "playing").slice(0, 1)), used);
 });
@@ -153,6 +159,10 @@ test("keeps the movement visible in the menu bar", () => {
   assert.equal(long, "Piano Concerto No. 5 in E F…: I. Allegro");
   assert.ok(menuTitle(`${"Work ".repeat(20)}: ${"Movement ".repeat(20)}`).length <= 40);
   assert.equal(menuTitle("a".repeat(50)).length, 40);
+});
+
+test("tells menu items with the same title apart", () => {
+  assert.deepEqual(distinct(["Desk", "Living", "Desk"]), ["Desk", "Living", "3. Desk"]);
 });
 
 test("explains an empty card", () => {
@@ -745,6 +755,10 @@ function fakeCore(port = 0) {
     server,
     controls: [] as string[],
     played: [] as number[],
+    queue: [7, 8, 9].map((id) => ({ queue_item_id: id, three_line: { line1: `Track ${id}` } })),
+    // Whether Roon carries out what it is asked to play.
+    isWilling: true,
+    queueWatchers: 0,
     // The ids of the extensions that have connected.
     extensions: [] as string[],
     zones: [zone("Desk", "playing", "first")],
@@ -762,6 +776,7 @@ function fakeCore(port = 0) {
     address: { host: "127.0.0.1", port: server.address().port },
   };
   let registered: any;
+  let pushQueue = (_: object) => {};
   server.on("connection", (socket: any) => {
     socket.on("message", (data: Buffer) => {
       const [head, payload] = data.toString().split("\n\n");
@@ -791,8 +806,21 @@ function fakeCore(port = 0) {
         reply("CONTINUE", "Subscribed", { zones: core.zones });
       }
       if (name.endsWith("/get_zones")) reply("COMPLETE", "Success", { zones: core.zones });
-      // The real one plays the item, but does not answer.
-      if (name.endsWith("/play_from_here")) core.played.push(JSON.parse(payload).queue_item_id);
+      if (name.endsWith("/subscribe_queue")) {
+        core.queueWatchers++;
+        pushQueue = (body) => reply("CONTINUE", "Changed", body);
+        reply("CONTINUE", "Subscribed", { items: core.queue });
+      }
+      if (name.endsWith("/unsubscribe_queue")) core.queueWatchers--;
+      // The real one plays the item and takes it to the front of the queue, but does not answer.
+      if (name.endsWith("/play_from_here")) {
+        const id = JSON.parse(payload).queue_item_id;
+        core.played.push(id);
+        const index = core.queue.findIndex((item) => item.queue_item_id === id);
+        if (!core.isWilling || index < 1) return;
+        core.queue = core.queue.slice(index);
+        pushQueue({ changes: [{ operation: "remove", index: 0, count: index }] });
+      }
       if (name.endsWith("/browse")) {
         const { input } = JSON.parse(payload);
         core.searches.push(input);
@@ -844,12 +872,32 @@ test("pairs, saves the token, follows zone changes and sends controls", { timeou
     { output_id: "infrared", how: "relative", value: -1 },
   ]);
 
-  await roon.playFromHere(roon.zones[0], { queue_item_id: 7 });
-  assert.deepEqual(core.played, [7]);
-
   core.push({ zones_changed: [zone("Desk", "paused", "second")] });
   await until(() => roon.zones[0].now_playing.three_line.line1 === "second");
 
+  stop();
+  core.server.close();
+});
+
+test("takes a queued track for played only when the queue shows it", { timeout: 15_000 }, async () => {
+  const { connectRoon } = bundleRoon();
+  const core = fakeCore();
+  let roon: any;
+  const store = { load: async () => ({ address: core.address }), save: () => undefined };
+  const stop = await connectRoon({ store, turn: makeTurn(), onChange: (next: any) => (roon = next) });
+  await until(() => roon);
+  const play = (id: number) => roon.playFromHere(roon.zones[0], { queue_item_id: id });
+  await play(8);
+  assert.deepEqual(core.played, [8]);
+  // The track that plays starts again, which does not change the queue.
+  await play(8);
+  await until(() => core.played.length === 2);
+  // Track 7 left the queue when 8 was played, so Roon is not even asked.
+  await assert.rejects(play(7), /no longer in the queue/);
+  assert.deepEqual(core.played, [8, 8]);
+  core.isWilling = false;
+  await assert.rejects(play(9), /did not answer/);
+  await until(() => !core.queueWatchers);
   stop();
   core.server.close();
 });
