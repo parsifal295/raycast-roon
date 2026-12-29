@@ -73,7 +73,7 @@ function notesOnArtists(query: string, shown: Choice[]) {
   const fitting = shown.filter(({ subtitle }) => names.length && names.every((name) => has(subtitle, name)));
   if (fitting.length) {
     if (!isMixed) return notes;
-    const others = fitting.length > 1 ? " Name the others afterwards." : "";
+    const others = fitting.length > 1 ? " Name up to three others afterwards." : "";
     notes.push(
       `"${names.join(" ")}" is in the artists of ${fitting.length} of these. If the user named this performer, play ${idOf(fitting[0])} and do not ask which recording.${others}`,
     );

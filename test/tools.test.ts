@@ -131,7 +131,7 @@ function connect(zones: Zone[], albums: Row[] = [], playlists: Row[] = [], track
       if (options.pop_all) {
         const groups = Object.entries({ Albums: albums, Tracks: tracks }).filter(([, inside]) => inside.length);
         const search = groups.map(([name, inside]) => ({ ...row(name, `${inside.length} Results`), inside }));
-        const items = { search, playlists }[hierarchy as string] ?? [];
+        const items = { search, playlists, internet_radio: playlists }[hierarchy as string] ?? [];
         path = [{ title: input ?? hierarchy, inside: items }];
       }
       if (options.pop_levels) path = path.slice(0, -options.pop_levels);
@@ -185,7 +185,13 @@ test("asks with the cover and the room, and plays exactly that album there", asy
     ],
   });
   assert.equal(connection.count, connections, "a card takes no connection");
-  assert.equal(await call("play-music", input), "Playing Mahler: Symphony No. 2… in Living Room");
+  const { message, card: shown, notes } = await call("play-music", input);
+  assert.equal(message, "Playing Mahler: Symphony No. 2… in Living Room");
+  assert.match(
+    shown,
+    /^\| Mahler: .* \| Zone \| .*\n\| Leonard Bernstein \| Living Room \| !\[\]\(http:\/\/roon\/bernstein\) \|$/s,
+  );
+  assert.equal(notes.length, 1);
   assert.deepEqual(done, ["bernstein in z-Living Room"]);
 });
 
@@ -195,20 +201,35 @@ test("says that nothing is heard in a muted room", async () => {
   const input = { ...(await pick("Mahler 2 Bernstein")), zone: "Study" };
   const room = async (name: string) => (await card("play-music", { ...input, zone: name })).info[2].value;
   assert.equal(await room("Study"), "Study (muted)");
-  assert.match(
-    await call("play-music", input),
-    /^Playing Mahler: .* in Study\. This zone is muted, so tell the user .*\.$/,
-  );
+  const muted = await call("play-music", input);
+  assert.match(muted.card, /\| Study<br>`Muted` \|/);
+  assert.match(muted.notes[1], /^This zone is muted, so tell the user /);
   // The other output of this group is heard.
   assert.equal(await room("Both"), "Both");
-  assert.equal(await call("play-music", { ...input, zone: "Both" }), "Playing Mahler: Symphony No. 2… in Both");
+  const heard = await call("play-music", { ...input, zone: "Both" });
+  assert.match(heard.card, /\| Both \|/);
+  assert.equal(heard.notes.length, 1);
+});
+
+test("shows what plays on a card that no title can break, also without a cover", async () => {
+  const lists = [row("Jazz", "97 Tracks"), row("Radio Swiss Classic")];
+  connect(quiet, [row("Live | *Best* <of>", "Ada Berg", "x")], lists);
+  const shown = async (query: string, kind: string) =>
+    (await call("play-music", { ...(await pick(query, 0, kind)), zone: "Study" })).card.split("\n");
+  assert.deepEqual(await shown("live", "album"), [
+    "| Live &#124; &#42;Best&#42; &#60;of&#62; | Zone |  |",
+    "| --- | --- | --- |",
+    "| Ada Berg | Study | ![](http://roon/x) |",
+  ]);
+  assert.deepEqual(await shown("jazz", "playlist"), ["| Jazz | Zone |", "| --- | --- |", "| 97 Tracks | Study |"]);
+  assert.equal((await shown("swiss", "station")).at(-1), "| Live Radio | Study |");
 });
 
 test("tells recordings that read the same apart by an id", async () => {
   connect(quiet, [blue("a"), row("Kind of Blue", "Piano Miles", "p"), blue("b")]);
   const { results, notes } = await find("Kind of Blue");
   assert.equal(new Set(results.map(({ id }: { id: string }) => id)).size, 3);
-  assert.equal(notes.length, 2);
+  assert.equal(notes.length, 3);
   const [first, piano, other] = results.map((result: object) => ({ kind: "album", ...result, zone: "Study" }));
   const matches = async (input: object) => {
     const { image, info } = await card("play-music", input);
@@ -217,8 +238,8 @@ test("tells recordings that read the same apart by an id", async () => {
   assert.deepEqual(await matches(first), ["http://roon/a", "1 of 2 with this title and artist"]);
   assert.deepEqual(await matches(other), ["http://roon/b", "2 of 2 with this title and artist"]);
   assert.deepEqual(await matches(piano), ["http://roon/p", undefined]);
-  assert.match(await call("play-music", first), /^Playing Kind of Blue in Study\. It is the first of 2 .* another\.$/);
-  assert.equal(await call("play-music", other), "Playing Kind of Blue in Study");
+  assert.match((await call("play-music", first)).notes[1], /^It is the first of 2 .* another\.$/);
+  assert.equal((await call("play-music", other)).notes.length, 1);
   assert.deepEqual(done, ["a in z-Study", "b in z-Study"]);
   // The AI has mixed up two results, or made up an id.
   for (const input of [
@@ -306,9 +327,11 @@ test("plays only what find-music has shown last", async () => {
 });
 
 test("says in the result when to ask the user", async () => {
-  const notes = async (query = "x", kind = "album") => (await find(query, kind)).notes.join("\n");
+  const room = "If the user named no room, use Kitchen and do not ask which one.";
+  const notes = async (query = "x", kind = "album") =>
+    (await find(query, kind)).notes.filter((note: string) => note !== room).join("\n");
   connect(quiet, [mahler[0]]);
-  assert.equal(await notes(), "");
+  assert.deepEqual((await find("x")).notes, [room]);
   connect(quiet, mahler);
   assert.match(await notes("mahler 2"), /^These have different artists\. If the user named no performer, .* ask\.$/);
   // Whoever has named a performer is not asked again, unless there is nothing by that one.
@@ -328,7 +351,7 @@ test("says in the result when to ask the user", async () => {
   ]);
   assert.match(
     await notes("Mahler Bernstein"),
-    /of 2 of these\. .* do not ask which recording\. Name the others afterwards\.$/,
+    /of 2 of these\. .* do not ask which recording\. Name up to three others afterwards\.$/,
   );
   connect(busy, [mahler[0]]);
   assert.match(await notes(), /^Music plays in Living Room and Study\. If the user named no room, ask/);
@@ -557,7 +580,7 @@ test("has evals that show the AI what the tools really return", async () => {
   assert.deepEqual(await find("Mahler 2"), without["find-music"]);
   assert.deepEqual(await find("Mahler 2 Celibidache"), unknown["find-music"]);
   const played = clear["find-music"].results[0];
-  assert.equal(await call("play-music", { kind: "album", ...played, zone: "Living Room" }), clear["play-music"]);
+  assert.deepEqual(await call("play-music", { kind: "album", ...played, zone: "Living Room" }), clear["play-music"]);
   // Every eval is a new chat, with the kitchen as the zone used last.
   saved.delete("recent-zone");
   assert.deepEqual(await call("get-zones"), mocks("what is playing?")["get-zones"]);
@@ -567,7 +590,7 @@ test("has evals that show the AI what the tools really return", async () => {
   connect(quiet, [blue("a"), blue("b")]);
   assert.deepEqual(await find("Kind of Blue Miles Davis"), twins["find-music"]);
   const input = { kind: "album", ...twins["find-music"].results[0], zone: "Study" };
-  assert.equal(await call("play-music", input), twins["play-music"]);
+  assert.deepEqual(await call("play-music", input), twins["play-music"]);
 
   saved.delete("recent-zone");
   connect(busy, [blue("a")]);

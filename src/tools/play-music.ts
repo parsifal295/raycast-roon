@@ -1,6 +1,7 @@
 import type { Tool } from "@raycast/api";
-import { advised, inRoom, knownZone, loadShown } from "../ai";
+import { advised, inRoom, knownZone, loadShown, type Shown } from "../ai";
 import { type Kind, play } from "../music";
+import { escapeMarkdown, type Zone } from "../view";
 import { isSilent } from "../volume";
 
 type Input = {
@@ -16,22 +17,42 @@ type Input = {
   zone: string;
 };
 
+// Below the title, where a subtitle would say nothing about what plays.
+const ABOUT: Partial<Record<Kind, string>> = { artist: "Shuffled", station: "Live Radio" };
+
+// Raycast can approve this tool without asking, and then the user sees no confirmation. So the answer shows what plays.
+// The chat centers a cover in its column and stretches the table to the full width. In the last column the space that is
+// left over does not come between the text and the edge. The cover is as large as its file, because the chat takes no size.
+function cardOf({ kind, title, subtitle }: Shown, zone: Zone, cover?: string) {
+  const room = `${escapeMarkdown(zone.display_name)}${isSilent(zone) ? "<br>`Muted`" : ""}`;
+  const rows = [
+    [escapeMarkdown(title), "Zone", ""],
+    ["---", "---", "---"],
+    [escapeMarkdown(ABOUT[kind] ?? subtitle ?? ""), room, `![](${cover})`],
+  ];
+  return rows.map((row) => `| ${(cover ? row : row.slice(0, 2)).join(" | ")} |`).join("\n");
+}
+
 /** Plays a result of find-music now, in place of what plays in that zone. */
 export default async function playMusic({ zone, ...wanted }: Input) {
   return advised(async () => {
     const music = await loadShown(wanted);
+    let card = "";
     let isMuted = false;
     const message = await inRoom((roon, target) => {
+      card = cardOf(music, target, music.image && roon.imageUrl(music.image, 112));
       isMuted = isSilent(target);
       return play(roon, target, music);
     }, zone);
-    const notes = [message];
-    if (isMuted) notes.push("This zone is muted, so tell the user that nothing is heard until it is unmuted");
+    const notes = [
+      "Begin the answer with the text of card exactly as it is, not in a code block. It shows the title, the artist and the zone, so do not repeat them. If there is nothing else to tell, add nothing.",
+    ];
+    if (isMuted) notes.push("This zone is muted, so tell the user that nothing is heard until it is unmuted.");
     // Whoever asks for the other one knows about it already.
     if (music.copy === 1) {
-      notes.push(`It is the first of ${music.alike} that read the same, so tell the user that there is another`);
+      notes.push(`It is the first of ${music.alike} that read the same, so tell the user that there is another.`);
     }
-    return notes.length > 1 ? `${notes.join(". ")}.` : message;
+    return { message, card, notes };
   });
 }
 

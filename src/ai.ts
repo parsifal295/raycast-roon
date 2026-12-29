@@ -82,11 +82,14 @@ export async function describeZones({ zones }: Roon) {
     notes.push(`Music plays in ${where}. If the user named no room, ask which one before you change anything.`);
   } else if (!current) {
     notes.push("No zone is current. If the user named no room, ask which one before you change anything.");
+  } else {
+    // Models ask for the room even when only one is meant.
+    notes.push(`If the user named no room, use ${current.display_name} and do not ask which one.`);
   }
   return { zones: described, notes };
 }
 
-// A result of find-music with what the AI does not get: the address of its cover, and how many read the same.
+// A result of find-music with what the AI does not get from it: the address of its cover, and how many read the same.
 export type Shown = Choice & { id: string; cover?: string; alike: number };
 
 // Made from all that is known of a recording, so that it means the same one whatever is searched for in between.

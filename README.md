@@ -105,7 +105,9 @@ Only this part needs a paid Raycast plan. Everything else works without one. Men
 @roon turn it down a bit
 ```
 
-- With Raycast's setting `AI > Permissions` on `Auto`, music can start without a question, and the answer names the recording and the zone. If you want to confirm first, choose `Ask`. A card then shows the recording and the zone before anything plays.
+- When music starts, the answer shows a card with the cover, the title, the artist and the zone.
+- With Raycast's setting `AI > Permissions` on `Auto`, music can start without a question. If you want to confirm first, choose `Ask`.
+- For the cover, the AI also gets its address in your network. The picture itself is not sent.
 - Only what was found in Roon is played, and only in the zone that is named. If that recording or zone is gone by then, nothing plays.
 - If the zone is muted, the answer says so.
 - The AI is told to ask when several performers fit, when nothing fits, or when it is not clear which room you mean.
