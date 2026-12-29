@@ -77,7 +77,10 @@ const row = (title: string, subtitle?: string, image_key?: string): Row => ({
 const output = (name: string, value?: number, type = "number"): Output => ({
   output_id: `o-${name}`,
   display_name: name,
-  volume: value === undefined ? undefined : { type, value, min: type === "db" ? -80 : 0, max: type === "db" ? 0 : 50 },
+  volume:
+    value === undefined
+      ? undefined
+      : { type, value, min: type === "db" ? -80 : 0, max: type === "db" ? 0 : 50, is_muted: false },
 });
 const zone = (name: string, state: Zone["state"], outputs: Output[], lines?: [string, string, string?]): Zone => ({
   zone_id: `z-${name}`,
@@ -109,7 +112,7 @@ const mahler = [
 const blue = (image: string) => row("Kind of Blue", "Miles Davis", image);
 
 let done: string[];
-function connect(zones: Zone[], albums: Row[] = [], playlists: Row[] = []) {
+function connect(zones: Zone[], albums: Row[] = [], playlists: Row[] = [], tracks: Row[] = []) {
   const paths = new Map<string, Row[]>();
   const result = (path: Row[]) => ({
     title: path.at(-1)!.title,
@@ -126,8 +129,9 @@ function connect(zones: Zone[], albums: Row[] = [], playlists: Row[] = []) {
     browse: async ({ hierarchy, multi_session_key: id, item_key, input, ...options }: BrowseOptions) => {
       let path = paths.get(id) ?? [];
       if (options.pop_all) {
-        const group = { ...row("Albums", `${albums.length} Results`), inside: albums };
-        const items = { search: albums.length ? [group] : [], playlists }[hierarchy as string] ?? [];
+        const groups = Object.entries({ Albums: albums, Tracks: tracks }).filter(([, inside]) => inside.length);
+        const search = groups.map(([name, inside]) => ({ ...row(name, `${inside.length} Results`), inside }));
+        const items = { search, playlists }[hierarchy as string] ?? [];
         path = [{ title: input ?? hierarchy, inside: items }];
       }
       if (options.pop_levels) path = path.slice(0, -options.pop_levels);
@@ -159,13 +163,17 @@ beforeEach(() => {
 });
 
 const find = (query: string, kind = "album") => call("find-music", { kind, query });
-const bernstein = { kind: "album", title: resurrection, subtitle: "Leonard Bernstein" };
+const bernstein = { kind: "album", title: resurrection, subtitle: "Leonard Bernstein", id: "" };
+// What the AI passes on of a result.
+const pick = async (query: string, index = 0, kind = "album") => ({
+  kind,
+  ...(await find(query, kind)).results[index],
+});
 
 test("asks with the cover and the room, and plays exactly that album there", async () => {
   connect(quiet, mahler);
-  await find("Mahler 2 Bernstein");
+  const input = { ...(await pick("Mahler 2 Bernstein")), zone: "living room" };
   const connections = connection.count;
-  const input = { ...bernstein, zone: "living room" };
   assert.deepEqual(await card("play-music", input), {
     message: "Play this album in **Living Room**?",
     image: "http://roon/bernstein",
@@ -181,33 +189,79 @@ test("asks with the cover and the room, and plays exactly that album there", asy
   assert.deepEqual(done, ["bernstein in z-Living Room"]);
 });
 
-test("tells recordings that read the same apart by a number", async () => {
+test("tells recordings that read the same apart by an id", async () => {
   connect(quiet, [blue("a"), row("Kind of Blue", "Piano Miles", "p"), blue("b")]);
   const { results, notes } = await find("Kind of Blue");
-  assert.deepEqual(
-    results.map(({ subtitle, copy }: { subtitle: string; copy?: number }) => [subtitle, copy]),
-    [
-      ["Miles Davis", 1],
-      ["Piano Miles", undefined],
-      ["Miles Davis", 2],
-    ],
-  );
+  assert.equal(new Set(results.map(({ id }: { id: string }) => id)).size, 3);
   assert.equal(notes.length, 2);
-  const input = { kind: "album", title: "Kind of Blue", subtitle: "Miles Davis", zone: "Study" };
-  const matches = async (copy?: number) => {
-    const { image, info } = await card("play-music", { ...input, copy });
+  const [first, piano, other] = results.map((result: object) => ({ kind: "album", ...result, zone: "Study" }));
+  const matches = async (input: object) => {
+    const { image, info } = await card("play-music", input);
     return [image, info.at(-1).value];
   };
-  assert.deepEqual(await matches(), ["http://roon/a", "1 of 2, check the cover"]);
-  assert.deepEqual(await matches(2), ["http://roon/b", "2 of 2, check the cover"]);
-  assert.match(await call("play-music", input), /^Playing Kind of Blue in Study\. This is copy 1 of 2 .* another\.$/);
-  assert.equal(await call("play-music", { ...input, copy: 2 }), "Playing Kind of Blue in Study");
+  assert.deepEqual(await matches(first), ["http://roon/a", "1 of 2, check the cover"]);
+  assert.deepEqual(await matches(other), ["http://roon/b", "2 of 2, check the cover"]);
+  assert.deepEqual(await matches(piano), ["http://roon/p", undefined]);
+  assert.match(await call("play-music", first), /^Playing Kind of Blue in Study\. It is the first of 2 .* another\.$/);
+  assert.equal(await call("play-music", other), "Playing Kind of Blue in Study");
   assert.deepEqual(done, ["a in z-Study", "b in z-Study"]);
-  // Some models fill in every field.
-  assert.deepEqual(await matches(0), await matches(1));
-  assert.equal((await card("play-music", { ...input, subtitle: "Piano Miles", copy: 1 })).image, "http://roon/p");
-  assert.match(await said(card("play-music", { ...input, copy: 3 })), /not what find-music has returned last/);
-  assert.match(await said(card("play-music", { ...input, subtitle: "" })), /several "Kind of Blue".* find-music again/);
+  // The AI has mixed up two results, or made up an id.
+  for (const input of [
+    { ...first, id: piano.id },
+    { ...first, title: "Trio" },
+    { ...first, id: "1" },
+    { ...first, id: undefined },
+  ]) {
+    assert.match(await said(card("play-music", input)), /not what find-music has returned last/);
+  }
+});
+
+test("never plays another recording than the one on the card, whatever is searched for in between", async () => {
+  connect(quiet, [blue("a"), blue("b")]);
+  const first = { ...(await pick("Kind of Blue")), zone: "Study" };
+  assert.equal((await card("play-music", first)).image, "http://roon/a");
+  // Another text lists them the other way round.
+  connect(quiet, [blue("b"), blue("a")]);
+  await find("Miles Davis");
+  await call("play-music", first);
+  assert.deepEqual(done, ["a in z-Study"]);
+  // Or only the other one.
+  connect(quiet, [blue("b")]);
+  await find("Blue");
+  assert.match(await said(call("play-music", first)), /^Nothing was played\. .* Call find-music again/);
+  // Or Roon does not list it any more, for example because a streaming service does not answer.
+  connect(quiet, [blue("a"), blue("b")]);
+  await find("Kind of Blue");
+  connect(quiet, [blue("b")]);
+  assert.match(
+    await said(call("play-music", first)),
+    /^Nothing was played\. "Kind of Blue" has another cover now, so it may be another recording\. Call find-music again/,
+  );
+  assert.deepEqual(done, ["a in z-Study"]);
+});
+
+test("keeps apart what differs in an accent only", async () => {
+  const title = "Dvořák: Symphony No. 9";
+  connect(quiet, [row(title, "Ada Berg", "a"), row("Dvorák: Symphony No. 9", "Ada Berg", "b")]);
+  for (const index of [0, 1]) await call("play-music", { ...(await pick("Dvorak", index)), zone: "Study" });
+  assert.deepEqual(done, ["a in z-Study", "b in z-Study"]);
+});
+
+test("shows the other one also when it is far down, and says what tracks do not tell", async () => {
+  const many = Array.from({ length: 40 }, (_, index) => row(`Album ${index}`, "Ada Berg", `${index}`));
+  connect(quiet, [blue("a"), ...many, blue("b")]);
+  const { results, notes } = await find("x");
+  assert.equal(results.length, 16);
+  assert.equal(results.at(-1).title, "Kind of Blue");
+  assert.match(notes[0], /^These are the first 16 of 42\. /);
+  await call("play-music", { kind: "album", ...results.at(-1), zone: "Study" });
+  assert.deepEqual(done, ["b in z-Study"]);
+
+  const adagio = row("II. Adagio", "Ada Berg", "box");
+  connect(quiet, [], [], [adagio, adagio]);
+  assert.match((await find("adagio", "track")).notes[0], /^Several tracks look like "II\. Adagio", .* offer the album/);
+  const { info } = await card("play-music", { ...(await pick("adagio", 0, "track")), zone: "Study" });
+  assert.equal(info.at(-1).value, "First of 2 that look the same");
 });
 
 test("plays only what find-music has shown last", async () => {
@@ -216,26 +270,23 @@ test("plays only what find-music has shown last", async () => {
     const message = await said(use("play-music", { ...bernstein, zone: "Study" }));
     assert.match(message, /^Nothing was played\. .* is not what find-music has returned last\. Call find-music again/);
   }
-  await find("Mahler 2");
-  await find("jazz", "playlist");
+  const first = { ...(await pick("Mahler 2")), zone: "Study" };
+  const list = { ...(await pick("jazz", 0, "playlist")), zone: "Study" };
   // Typographic marks get lost on the way through the AI.
-  const { info } = await card("play-music", { ...bernstein, title: resurrection.replaceAll('"', "”"), zone: "Study" });
+  const { info } = await card("play-music", { ...first, title: resurrection.replaceAll('"', "”") });
   assert.equal(info[0].value, resurrection);
-  const jazz = await card("play-music", { kind: "playlist", title: "Jazz", subtitle: "97 Tracks", zone: "Study" });
+  const jazz = await card("play-music", list);
   assert.deepEqual(jazz, {
     message: "Play this playlist in **Study**?",
     info: [{ name: "Title", value: "Jazz" }, { name: "Artist" }, { name: "Zone", value: "Study" }, { name: "Matches" }],
   });
   connect(quiet, [], [row("Jazz", "97 Tracks"), row("Jazz", "9 Tracks")]);
-  const twins = await said(call("play-music", { kind: "playlist", title: "Jazz", zone: "Study" }));
+  const twins = await said(call("play-music", list));
   assert.match(twins, /^Nothing was played\. 2 playlists match "Jazz"\. Only their names .* change one in Roon\.$/);
   // Gone from Roon since then. The search that finds nothing leaves the results before it to choose from.
   connect(quiet);
   await find("Mahler 2 Celibidache");
-  assert.match(
-    await said(call("play-music", { ...bernstein, zone: "Study" })),
-    /was not found\. Call find-music again/,
-  );
+  assert.match(await said(call("play-music", first)), /was not found\. Call find-music again/);
   assert.deepEqual(done, []);
 });
 
@@ -265,7 +316,7 @@ test("says in the result when to ask the user", async () => {
 
 test("does nothing in a room that is in doubt", async () => {
   connect(busy, mahler);
-  await find("Mahler 2");
+  const first = await pick("Mahler 2");
   const inputs: [string, object][] = [
     ["control-playback", { command: "pause" }],
     // An empty name is no name.
@@ -284,15 +335,95 @@ test("does nothing in a room that is in doubt", async () => {
       /^Garage is not available\. Zones: Living Room, Study\. Nothing was done\. .* otherwise ask\./,
     );
   }
-  const garage = /^Garage is not available\. Zones: Living Room, Study\. Nothing was done\./;
+  assert.match(
+    await said(call("play-music", { ...first, zone: "Garage" })),
+    /^Garage is not available\. Zones: Living/,
+  );
+  // A card knows only what the last connection has seen.
+  const garage = /^Garage was not there when Roon was last asked\. Nothing was done\. Call get-zones, then try again/;
   const set = { change: "set", level: 30 };
-  assert.match(await said(card("play-music", { ...bernstein, zone: "Garage" })), garage);
-  assert.match(await said(call("play-music", { ...bernstein, zone: "Garage" })), garage);
+  assert.match(await said(card("play-music", { ...first, zone: "Garage" })), garage);
   assert.match(await said(card("change-volume", { ...set, zone: "Garage" })), garage);
-  assert.match(await said(card("change-volume", set)), /^No zone was named\. Zones: Living Room, Study\. /);
+  assert.match(await said(card("change-volume", set)), /^No zone was named\. Nothing was done\. Call get-zones/);
   assert.deepEqual(done, []);
   assert.equal(await call("control-playback", { command: "pause", zone: "Study" }), "Paused in Study");
   assert.deepEqual(done, ["playpause Study"]);
+});
+
+test("asks when the current zone is silent and another one plays", async () => {
+  const zones = [busy[0], zone("Study", "paused", [study], ["Blue in Green", "Miles Davis"])];
+  // Paused a moment ago, or chosen in Select Zone.
+  for (const key of ["recent-zone", "zone"]) {
+    connect(zones);
+    saved.clear();
+    saved.set(key, JSON.stringify({ name: "Study", output: "o-Study", at: Date.now(), playing: ["z-Living Room"] }));
+    const { notes } = await call("get-zones");
+    assert.match(
+      notes[0],
+      /^Music plays in Living Room, and the current zone is Study\. If the user named no room, ask/,
+    );
+    for (const [name, input] of [
+      ["control-playback", { command: "pause" }],
+      ["control-playback", { command: "next" }],
+      ["change-volume", { change: "up" }],
+      ["change-volume", { change: "mute" }],
+    ] as const) {
+      assert.match(
+        await said(call(name, input)),
+        /^Nothing was done, because music plays in Living Room, and the current zone is Study\. Ask/,
+      );
+    }
+  }
+  assert.deepEqual(done, []);
+  // Only what is paused can be resumed.
+  assert.equal(await call("control-playback", { command: "play" }), "Playing in Study");
+  assert.equal(
+    await call("change-volume", { change: "up", steps: 1, zone: "Living Room" }),
+    "Volume Up by 1 step in Living Room",
+  );
+  assert.deepEqual(done, ["playpause Study", "Living Room 1"]);
+});
+
+test("changes the volume of one room in a group, and says which rooms it leaves out", async () => {
+  const kitchen = output("Kitchen", 40);
+  const group = zone("Living Room + 2", "playing", [living, kitchen, output("Hall")], peace);
+  connect([group, quiet[1]]);
+  const mixed = { zone: "Living Room + 2", output: "kitchen" };
+  assert.equal(
+    await call("change-volume", { ...mixed, change: "up", steps: 1 }),
+    "Volume Up by 1 step for Kitchen only in Living Room + 2",
+  );
+  assert.equal(await call("change-volume", { ...mixed, change: "mute" }), "Muted for Kitchen only in Living Room + 2");
+  assert.equal(
+    await call("change-volume", { change: "down", steps: 1, zone: "Living Room + 2" }),
+    "Volume Down by 1 step (fixed volume: Hall) in Living Room + 2",
+  );
+  assert.deepEqual(done.splice(0), ["Kitchen 1", "Kitchen muted true", "Living Room -1", "Kitchen -1"]);
+  assert.match(
+    await said(call("change-volume", { ...mixed, change: "up", output: "Hall" })),
+    /^Hall has a fixed volume/,
+  );
+  assert.match(
+    await said(call("change-volume", { ...mixed, change: "up", output: "Attic" })),
+    /^Living Room \+ 2 has no output Attic\. Outputs: Living Room, Kitchen, Hall\. Nothing was done\./,
+  );
+  // 0 is silence in the kitchen, and as loud as it gets in the living room.
+  for (const use of [card, call]) {
+    const message = await said(use("change-volume", { change: "set", level: 0, zone: "Living Room + 2" }));
+    assert.match(message, /^The outputs of Living Room \+ 2 have different scales\. Nothing was done\. Set one output/);
+  }
+  assert.deepEqual(done, []);
+  const set = { ...mixed, change: "set", level: 20 };
+  assert.deepEqual(await card("change-volume", set), {
+    message: "Set **Kitchen** volume to **20**?",
+    info: [
+      { name: "Zone", value: "Kitchen" },
+      { name: "Current", value: "40" },
+      { name: "New", value: "20" },
+    ],
+  });
+  assert.equal(await call("change-volume", set), "Volume 20 for Kitchen only in Living Room + 2");
+  assert.deepEqual(done, ["Kitchen to 20"]);
 });
 
 test("uses the only zone that plays when no room is named", async () => {
@@ -328,6 +459,10 @@ test("asks before it sets a level, and only for one that Roon takes", async () =
     info.map(({ value }: { value: string }) => value),
     ["Living Room + 1", "Living Room 20 and Hall 35", "30"],
   );
+  // Somebody may have turned it since.
+  const { zones } = JSON.parse(saved.get("last-seen"));
+  saved.set("last-seen", JSON.stringify({ zones, at: Date.now() - 90_000 }));
+  assert.deepEqual((await card("change-volume", set)).info[1], { name: "Current" });
   const loud = await said(card("change-volume", { ...set, level: 45 }));
   assert.match(loud, /^Living Room takes a level from -80 to 0\. Nothing was done\. Tell the user this range/);
   assert.match(await said(card("change-volume", { ...set, level: undefined })), /takes a level from -80 to 0/);
@@ -373,10 +508,17 @@ test("has evals that show the AI what the tools really return", async () => {
     );
   }
 
+  // Both tools describe the same rooms, or a wrong answer could pass because its room does not exist.
+  for (const { input, mocks } of evals) {
+    const [found, zones] = [mocks["find-music"]?.zones, mocks["get-zones"]?.zones];
+    if (found && zones) assert.deepEqual(found, zones, input);
+  }
+
   connect(quiet, mahler, [row("Jazz", "97 Tracks"), row("Jazz Piano", "9 Tracks")]);
   const clear = mocks("play Mahler 2 conducted by Bernstein in the living room");
   assert.deepEqual(await find("Mahler 2 Bernstein"), clear["find-music"]);
-  assert.equal(await call("play-music", { ...bernstein, zone: "Living Room" }), clear["play-music"]);
+  const played = clear["find-music"].results[0];
+  assert.equal(await call("play-music", { kind: "album", ...played, zone: "Living Room" }), clear["play-music"]);
   // Every eval is a new chat, with the kitchen as the zone used last.
   saved.delete("recent-zone");
   assert.deepEqual(await call("get-zones"), mocks("what is playing?")["get-zones"]);
@@ -385,7 +527,7 @@ test("has evals that show the AI what the tools really return", async () => {
   const twins = mocks("play Kind of Blue by Miles Davis in the study");
   connect(quiet, [blue("a"), blue("b")]);
   assert.deepEqual(await find("Kind of Blue Miles Davis"), twins["find-music"]);
-  const input = { kind: "album", title: "Kind of Blue", subtitle: "Miles Davis", copy: 1, zone: "Study" };
+  const input = { kind: "album", ...twins["find-music"].results[0], zone: "Study" };
   assert.equal(await call("play-music", input), twins["play-music"]);
 
   saved.delete("recent-zone");
@@ -394,4 +536,20 @@ test("has evals that show the AI what the tools really return", async () => {
   const { "get-zones": zones, "control-playback": refusal } = mocks("pause");
   assert.deepEqual(await call("get-zones"), zones);
   assert.equal(await said(call("control-playback", { command: "pause" })), refusal);
+
+  const silent = mocks("pause the music");
+  connect([busy[0], zone("Study", "paused", [study])]);
+  saved.set(
+    "recent-zone",
+    JSON.stringify({ name: "Study", output: "o-Study", at: Date.now(), playing: ["z-Living Room"] }),
+  );
+  assert.deepEqual(await call("get-zones"), silent["get-zones"]);
+  assert.equal(await said(call("control-playback", { command: "pause" })), silent["control-playback"]);
+
+  saved.delete("recent-zone");
+  const group = mocks("mute the kitchen");
+  connect([zone("Living Room + 1", "playing", [living, output("Kitchen", 40)], peace)]);
+  assert.deepEqual(await call("get-zones"), group["get-zones"]);
+  const mute = { change: "mute", zone: "Living Room + 1", output: "Kitchen" };
+  assert.equal(await call("change-volume", mute), group["change-volume"]);
 });

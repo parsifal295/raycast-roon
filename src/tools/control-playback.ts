@@ -10,5 +10,5 @@ type Input = {
 
 /** Resumes, pauses or skips in a zone. */
 export default async function controlPlayback({ command, zone: name }: Input) {
-  return advised(() => inRoom((roon, zone) => control(roon, zone, command), name));
+  return advised(() => inRoom((roon, zone) => control(roon, zone, command), name, command === "play"));
 }
