@@ -242,6 +242,10 @@ test("says what it plays and where, or why it plays nothing", async () => {
   assert.deepEqual(fixed.rest, ["hidden", "Playing Trio in Living Room"]);
   assert.deepEqual(fixed.played, ["Trio/a in Living Room"]);
   assert.deepEqual(opened, ["menu-bar"]);
+  const [output] = zones[0].outputs!;
+  zones[0].outputs = [{ ...output, volume: { type: "number", value: 20, is_muted: true } }];
+  assert.deepEqual((await run({ ...trio, zone: living })).rest, ["hidden", "Playing Trio in Living Room (muted)"]);
+  zones[0].outputs = [output];
   const current = await run({ ...trio, title: items[3].title, image: "m" });
   assert.deepEqual(current.started, ["animated", "Finding Mahler: Symphony No. 2…", "Current zone", undefined]);
   assert.deepEqual(current.rest, ["hidden", "Playing Mahler: Symphony No. 2… in Study"]);

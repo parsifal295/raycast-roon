@@ -1,6 +1,7 @@
 import type { Tool } from "@raycast/api";
 import { advised, inRoom, knownZone, loadShown } from "../ai";
 import { type Kind, play } from "../music";
+import { isSilent } from "../volume";
 
 type Input = {
   /** The kind that find-music was asked for. */
@@ -19,10 +20,18 @@ type Input = {
 export default async function playMusic({ zone, ...wanted }: Input) {
   return advised(async () => {
     const music = await loadShown(wanted);
-    const message = await inRoom((roon, target) => play(roon, target, music), zone);
+    let isMuted = false;
+    const message = await inRoom((roon, target) => {
+      isMuted = isSilent(target);
+      return play(roon, target, music);
+    }, zone);
+    const notes = [message];
+    if (isMuted) notes.push("This zone is muted, so tell the user that nothing is heard until it is unmuted");
     // Whoever asks for the other one knows about it already.
-    if (music.copy !== 1) return message;
-    return `${message}. It is the first of ${music.alike} that read the same, so tell the user that there is another.`;
+    if (music.copy === 1) {
+      notes.push(`It is the first of ${music.alike} that read the same, so tell the user that there is another`);
+    }
+    return notes.length > 1 ? `${notes.join(". ")}.` : message;
   });
 }
 
@@ -38,7 +47,8 @@ const QUESTIONS: Record<Kind, string> = {
 export const confirmation: Tool.Confirmation<Input> = async ({ zone: name, ...wanted }) =>
   advised(async () => {
     const { kind, title, subtitle, cover, copy, alike, entries } = await loadShown(wanted);
-    const { display_name: zone } = (await knownZone(name)).zone;
+    const { zone: room, isRecent } = await knownZone(name);
+    const zone = room.display_name;
     const matches = copy
       ? `${copy} of ${alike}, check the cover`
       : entries
@@ -50,7 +60,7 @@ export const confirmation: Tool.Confirmation<Input> = async ({ zone: name, ...wa
       info: [
         { name: kind === "artist" ? "Artist" : "Title", value: title },
         { name: "Artist", value: kind === "album" || kind === "track" ? subtitle : undefined },
-        { name: "Zone", value: zone },
+        { name: "Zone", value: isRecent && isSilent(room) ? `${zone} (muted)` : zone },
         { name: "Matches", value: matches },
       ],
     };

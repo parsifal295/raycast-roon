@@ -14,6 +14,10 @@ export const isMuted = (zone: Zone) => {
   return outputs.length > 0 && outputs.every(({ volume }) => volume?.is_muted);
 };
 
+// Music that starts here is not heard. An output that cannot be muted, as with a fixed volume, still sounds in a group.
+export const isSilent = ({ outputs = [] }: Zone) =>
+  outputs.length > 0 && outputs.every(({ volume }) => volume?.is_muted);
+
 // Returns what has been done, with the outputs of a group that keep playing.
 export async function mute(roon: Pick<Roon, "mute">, zone: Zone, muted: boolean) {
   const outputs = mutable(zone);

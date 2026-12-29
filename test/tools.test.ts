@@ -189,6 +189,21 @@ test("asks with the cover and the room, and plays exactly that album there", asy
   assert.deepEqual(done, ["bernstein in z-Living Room"]);
 });
 
+test("says that nothing is heard in a muted room", async () => {
+  const mute = ({ volume, ...rest }: Output): Output => ({ ...rest, volume: { ...volume!, is_muted: true } });
+  connect([zone("Study", "stopped", [mute(study)]), zone("Both", "stopped", [mute(study), output("Fixed")])], mahler);
+  const input = { ...(await pick("Mahler 2 Bernstein")), zone: "Study" };
+  const room = async (name: string) => (await card("play-music", { ...input, zone: name })).info[2].value;
+  assert.equal(await room("Study"), "Study (muted)");
+  assert.match(
+    await call("play-music", input),
+    /^Playing Mahler: .* in Study\. This zone is muted, so tell the user .*\.$/,
+  );
+  // The other output of this group is heard.
+  assert.equal(await room("Both"), "Both");
+  assert.equal(await call("play-music", { ...input, zone: "Both" }), "Playing Mahler: Symphony No. 2… in Both");
+});
+
 test("tells recordings that read the same apart by an id", async () => {
   connect(quiet, [blue("a"), row("Kind of Blue", "Piano Miles", "p"), blue("b")]);
   const { results, notes } = await find("Kind of Blue");

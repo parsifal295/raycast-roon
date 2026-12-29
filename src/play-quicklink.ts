@@ -3,6 +3,7 @@ import { type Kind, type Link, play, readLink } from "./music";
 import { inZone, open, refreshMenuBar, showFailure } from "./run";
 import { press } from "./store";
 import { Refusal, shorten } from "./view";
+import { isSilent } from "./volume";
 
 // Where a Quicklink can be made. Search Roon has none for playlists, because they may not be the user's own.
 type Place = { title: string; command: string };
@@ -44,7 +45,8 @@ export default async ({ launchContext }: LaunchProps<{ launchContext?: Partial<L
           if (!isLast()) throw new Error("Another Quicklink was pressed");
           return roon.browse(options);
         };
-        return `${await play({ ...roon, browse }, zone, link)} in ${zone.display_name}`;
+        const message = `${await play({ ...roon, browse }, zone, link)} in ${zone.display_name}`;
+        return isSilent(zone) ? `${message} (muted)` : message;
       },
       wanted,
       isLast,
