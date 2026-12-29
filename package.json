@@ -208,5 +208,32 @@
       "description": "Authorize this extension in your Roon settings. You only need to do this once.",
       "mode": "no-view"
     }
+  ],
+  "tools": [
+    {
+      "name": "find-music",
+      "title": "Find Music",
+      "description": "Find albums, artists, tracks, playlists and live radio stations in Roon, and the zones they can play in. Plays nothing."
+    },
+    {
+      "name": "play-music",
+      "title": "Play Music",
+      "description": "Play a result of Find Music in a zone, in place of what is playing there. Shows a card with the recording and the zone before it starts."
+    },
+    {
+      "name": "get-zones",
+      "title": "Get Zones",
+      "description": "See the zones (rooms) with what is playing in each, its state and its volume, and which one is current."
+    },
+    {
+      "name": "control-playback",
+      "title": "Control Playback",
+      "description": "Resume, pause or skip what is playing in a zone. Does not start other music."
+    },
+    {
+      "name": "change-volume",
+      "title": "Change Volume",
+      "description": "Turn the volume of a zone up or down, mute it, or set an exact level. Shows a card before it sets a level."
+    }
   ]
 }
