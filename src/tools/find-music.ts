@@ -1,5 +1,5 @@
-import { advised, describeZones, idOf, saveShown } from "../ai";
-import { itemId } from "../browse";
+import { advised, describeZones, idOf, inList, saveShown } from "../ai";
+import { itemId, plain } from "../browse";
 import { type Choice, type Kind, listMusic } from "../music";
 import { withRoonForAI } from "../run";
 
@@ -47,11 +47,7 @@ function notesOn(kind: Kind, query: string, shown: Choice[], total: number) {
   if (!total) return [nothing(kind, query)];
   const notes: string[] = [];
   if (total > shown.length) notes.push(`These are the first ${shown.length} of ${total}. Add a word to see others.`);
-  if ((kind === "album" || kind === "track") && new Set(shown.map(({ subtitle }) => subtitle)).size > 1) {
-    notes.push(
-      "These have different artists. If the user named no performer and several fit, list those and ask instead of playing.",
-    );
-  }
+  if (kind === "album" || kind === "track") notes.push(...notesOnArtists(query, shown));
   if (shown.some(({ copy }) => copy)) {
     notes.push(
       "Some of these read the same, and only their covers differ. Play the first of them, then tell the user that there is another.",
@@ -62,6 +58,34 @@ function notesOn(kind: Kind, query: string, shown: Choice[], total: number) {
     notes.push(
       `Several tracks look like "${repeated.title}", and only the first of them can be played. They can belong to different works, so offer the album instead.`,
     );
+  }
+  return notes;
+}
+
+// Models ask which performer is meant even when the user has named one, so this works out what the query tells.
+function notesOnArtists(query: string, shown: Choice[]) {
+  const words = query.split(/\s+/).filter((word) => /\p{L}{3}/u.test(word));
+  const has = (text: string | undefined, word: string) => plain(text ?? "").includes(plain(word));
+  const names = words.filter((word) => shown.some(({ title, subtitle }) => !has(title, word) && has(subtitle, word)));
+  const unknown = words.filter((word) => !shown.some(({ title, subtitle }) => has(title, word) || has(subtitle, word)));
+  const isMixed = new Set(shown.map(({ subtitle }) => subtitle)).size > 1;
+  const notes: string[] = [];
+  const fitting = shown.filter(({ subtitle }) => names.length && names.every((name) => has(subtitle, name)));
+  if (fitting.length) {
+    if (!isMixed) return notes;
+    const others = fitting.length > 1 ? " Name the others afterwards." : "";
+    notes.push(
+      `"${names.join(" ")}" is in the artists of ${fitting.length} of these. If the user named this performer, play ${idOf(fitting[0])} and do not ask which recording.${others}`,
+    );
+    return notes;
+  }
+  if (unknown.length) {
+    notes.push(
+      `None of these shows ${inList(unknown.map((word) => `"${word}"`))}. If that is the performer or the work that the user named, play none of them, but say what there is instead and ask.`,
+    );
+  }
+  if (isMixed) {
+    notes.push("These have different artists. If the user named no performer, list them with their artists and ask.");
   }
   return notes;
 }

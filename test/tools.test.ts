@@ -295,7 +295,26 @@ test("says in the result when to ask the user", async () => {
   connect(quiet, [mahler[0]]);
   assert.equal(await notes(), "");
   connect(quiet, mahler);
-  assert.match(await notes(), /^These have different artists\. .* ask instead of playing\.$/);
+  assert.match(await notes("mahler 2"), /^These have different artists\. If the user named no performer, .* ask\.$/);
+  // Whoever has named a performer is not asked again, unless there is nothing by that one.
+  const named = await notes("Mahler 2 BERNSTEIN");
+  assert.match(
+    named,
+    /^"BERNSTEIN" is in the artists of 1 of these\. .* play dd9251 and do not ask which recording\.$/,
+  );
+  assert.match(
+    await notes("Mahler 2 Celibidache"),
+    /^None of these shows "Celibidache"\. .*\nThese have different artists/,
+  );
+  connect(quiet, [
+    row(resurrection, "Leonard Bernstein, New York Philharmonic", "1963"),
+    row(resurrection, "Leonard Bernstein, London Symphony Orchestra", "1974"),
+    mahler[1],
+  ]);
+  assert.match(
+    await notes("Mahler Bernstein"),
+    /of 2 of these\. .* do not ask which recording\. Name the others afterwards\.$/,
+  );
   connect(busy, [mahler[0]]);
   assert.match(await notes(), /^Music plays in Living Room and Study\. If the user named no room, ask/);
   // Nothing plays, and nothing was used before.
@@ -517,6 +536,11 @@ test("has evals that show the AI what the tools really return", async () => {
   connect(quiet, mahler, [row("Jazz", "97 Tracks"), row("Jazz Piano", "9 Tracks")]);
   const clear = mocks("play Mahler 2 conducted by Bernstein in the living room");
   assert.deepEqual(await find("Mahler 2 Bernstein"), clear["find-music"]);
+  const [without, unknown] = ["play Mahler 2 in the study", "play Celibidache's Mahler 2 in the living room"].map(
+    mocks,
+  );
+  assert.deepEqual(await find("Mahler 2"), without["find-music"]);
+  assert.deepEqual(await find("Mahler 2 Celibidache"), unknown["find-music"]);
   const played = clear["find-music"].results[0];
   assert.equal(await call("play-music", { kind: "album", ...played, zone: "Living Room" }), clear["play-music"]);
   // Every eval is a new chat, with the kitchen as the zone used last.

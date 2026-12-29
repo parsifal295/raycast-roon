@@ -318,6 +318,8 @@ test("shortens a title after a whole word", () => {
   assert.equal(shorten("Concerto No. 5 in E-Flat Major, Op. 73", 25), "Concerto No. 5…");
   assert.equal(shorten("Concerto No. 5 in E-Flat Major, Op. 73", 36), "Concerto No. 5 in E-Flat Major…");
   assert.equal(shorten(mahler, 10), "Mahler…");
+  assert.equal(shorten("Goldberg Variations (Album of 1956)"), "Goldberg Variations…");
+  assert.equal(shorten("Kind of Blue (Mono) at Columbia Studios"), "Kind of Blue (Mono) at Columbia…");
   assert.equal(shorten("a".repeat(40)), `${"a".repeat(31)}…`);
 });
 

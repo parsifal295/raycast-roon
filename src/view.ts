@@ -191,7 +191,8 @@ export const cut = (text: string, max: number) => (text.length > max ? `${text.s
 export function shorten(title: string, max = 32): string {
   const end = title.slice(0, max).lastIndexOf(" ");
   if (title.length <= max || end < 1) return cut(title, max);
-  const words = title.slice(0, end);
+  // A part in brackets is left out as a whole.
+  const words = title.slice(0, end).replace(/\s+[([][^)\]]*$/, "");
   // "in C…" would be another key than "in C Minor".
   const whole = words.replace(/ (in( [A-G]([ -](flat|sharp))?)?|no\.|op\.)$/i, "");
   return `${whole.replace(/[\s,:;/&([–—-]+$/, "")}…`;

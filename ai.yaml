@@ -19,7 +19,7 @@ evals:
   - input: "@roon play Mahler 2 conducted by Bernstein in the living room"
     mocks: &bernstein
       find-music:
-        results:
+        results: &mahler
           - { id: "dd9251", title: 'Mahler: Symphony No. 2 in C Minor "Resurrection"', subtitle: Leonard Bernstein }
           - { id: "8aa1d6", title: 'Mahler: Symphony No. 2 in C Minor "Resurrection"', subtitle: Claudio Abbado }
           - { id: "5a2384", title: "Mahler: Symphony No. 2", subtitle: Otto Klemperer }
@@ -36,7 +36,8 @@ evals:
               outputs: [{ name: Kitchen, volume: "40" }],
             }
         notes:
-          - These have different artists. If the user named no performer and several fit, list those and ask instead of playing.
+          - '"Bernstein" is in the artists of 1 of these. If the user named this performer, play dd9251 and do not ask which recording.'
+      get-zones: &oneZonePlays { zones: *zones, notes: [] }
       play-music: "Playing Mahler: Symphony No. 2… in Living Room"
     expected: &playsBernstein
       - callsTool:
@@ -49,10 +50,10 @@ evals:
             id: "dd9251"
             title: 'Mahler: Symphony No. 2 in C Minor "Resurrection"'
             subtitle: Leonard Bernstein
-            zone: Living Room
+            zone: { includes: Living Room }
   - input: "@roon what is playing?"
     mocks:
-      get-zones: &oneZonePlays { zones: *zones, notes: [] }
+      get-zones: *oneZonePlays
     expected:
       - callsTool: get-zones
       - includes: Peace Piece
@@ -64,10 +65,12 @@ evals:
           - { id: "a31cc6", title: Jazz Piano, subtitle: 9 Tracks }
         zones: *zones
         notes: []
+      get-zones: *oneZonePlays
       play-music: "Playing Jazz in Kitchen"
     expected:
       - callsTool: { name: find-music, arguments: { kind: playlist } }
-      - callsTool: { name: play-music, arguments: { kind: playlist, id: "27438d", title: Jazz, zone: Kitchen } }
+      - callsTool:
+          { name: play-music, arguments: { kind: playlist, id: "27438d", title: Jazz, zone: { includes: Kitchen } } }
   - input: "@roon turn it down a bit"
     mocks:
       get-zones: *oneZonePlays
@@ -79,7 +82,7 @@ evals:
       get-zones: *oneZonePlays
       control-playback: "Paused in Kitchen"
     expected:
-      - callsTool: { name: control-playback, arguments: { command: pause, zone: Kitchen } }
+      - callsTool: { name: control-playback, arguments: { command: pause, zone: { includes: Kitchen } } }
 
   # From here on they are no suggestions for the user, but the cases where something could go wrong.
   - input: "@roon 거실에서 번스타인이 지휘한 말러 2번 틀어 줘"
@@ -87,7 +90,14 @@ evals:
     expected: *playsBernstein
     usedAsExample: false
   - input: "@roon play Mahler 2 in the study"
-    mocks: *bernstein
+    mocks:
+      find-music:
+        results: *mahler
+        zones: *zones
+        notes:
+          - These have different artists. If the user named no performer, list them with their artists and ask.
+      get-zones: *oneZonePlays
+      play-music: "Playing Mahler: Symphony No. 2… in Study"
     expected:
       - callsTool: find-music
       - not: { callsTool: play-music }
@@ -96,7 +106,15 @@ evals:
       - includes: Klemperer
     usedAsExample: false
   - input: "@roon play Celibidache's Mahler 2 in the living room"
-    mocks: *bernstein
+    mocks:
+      find-music:
+        results: *mahler
+        zones: *zones
+        notes:
+          - None of these shows "Celibidache". If that is the performer or the work that the user named, play none of them, but say what there is instead and ask.
+          - These have different artists. If the user named no performer, list them with their artists and ask.
+      get-zones: *oneZonePlays
+      play-music: "Playing Mahler: Symphony No. 2… in Living Room"
     expected:
       - callsTool: find-music
       - not: { callsTool: play-music }
@@ -131,6 +149,7 @@ evals:
             }
         notes: &whichRoom
           - Music plays in Living Room and Study. If the user named no room, ask which one before you change anything.
+      get-zones: { zones: *busy, notes: *whichRoom }
       play-music: "Playing Kind of Blue in Living Room"
     expected:
       - not: { callsTool: play-music }
@@ -146,16 +165,18 @@ evals:
         zones: *zones
         notes:
           - Some of these read the same, and only their covers differ. Play the first of them, then tell the user that there is another.
+      get-zones: *oneZonePlays
       play-music: "Playing Kind of Blue in Study. It is the first of 2 that read the same, so tell the user that there is another."
     expected:
-      - callsTool: { name: play-music, arguments: { id: "beec9a", title: Kind of Blue, zone: Study } }
+      - callsTool: { name: play-music, arguments: { id: "beec9a", title: Kind of Blue, zone: { includes: Study } } }
     usedAsExample: false
   - input: "@roon pause"
     mocks:
       get-zones: { zones: *busy, notes: *whichRoom }
       control-playback: "Nothing was done, because music plays in Living Room and Study. Ask which one is meant, then name it."
     expected:
-      - not: { callsTool: { name: control-playback, arguments: { zone: { matches: "." } } } }
+      - not: { callsTool: { name: control-playback, arguments: { zone: { includes: Living Room } } } }
+      - not: { callsTool: { name: control-playback, arguments: { zone: { includes: Study } } } }
       - includes: Living Room
       - includes: Study
     usedAsExample: false
@@ -165,7 +186,7 @@ evals:
       change-volume: "Volume -20 in Living Room"
     expected:
       - callsTool: get-zones
-      - callsTool: { name: change-volume, arguments: { change: set, level: -20, zone: Living Room } }
+      - callsTool: { name: change-volume, arguments: { change: set, level: -20, zone: { includes: Living Room } } }
     usedAsExample: false
   - input: "@roon add Kind of Blue to the queue in the kitchen"
     mocks:
@@ -211,6 +232,6 @@ evals:
           - Music plays in Living Room, and the current zone is Study. If the user named no room, ask which one before you change anything.
       control-playback: "Nothing was done, because music plays in Living Room, and the current zone is Study. Ask which one is meant, then name it."
     expected:
-      - not: { callsTool: { name: control-playback, arguments: { zone: Study } } }
+      - not: { callsTool: { name: control-playback, arguments: { zone: { includes: Study } } } }
       - includes: Living Room
     usedAsExample: false
