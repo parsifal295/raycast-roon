@@ -889,9 +889,11 @@ test("takes a queued track for played only when the queue shows it", { timeout: 
   const play = (id: number) => roon.playFromHere(roon.zones[0], { queue_item_id: id });
   await play(8);
   assert.deepEqual(core.played, [8]);
-  // The track that plays starts again, which does not change the queue.
+  assert.deepEqual(core.controls, []);
+  // The first track starts again, which does not change the queue.
   await play(8);
-  await until(() => core.played.length === 2);
+  assert.deepEqual(core.played, [8, 8]);
+  assert.deepEqual(core.controls, ["play"]);
   // Track 7 left the queue when 8 was played, so Roon is not even asked.
   await assert.rejects(play(7), /no longer in the queue/);
   assert.deepEqual(core.played, [8, 8]);
