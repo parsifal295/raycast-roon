@@ -91,36 +91,42 @@ test("looks in the search that has shown the music before it tries the title", a
   const roon = () =>
     fakeRoon(
       { albums: [row("Trio", "Ada Berg", "late")] },
-      { "ada berg trio": { Albums: [row("Trio", "Ada Berg", "late"), early] } },
+      {
+        "ada berg trio": { Albums: [row("Trio", "Ada Berg", "late"), early] },
+        "Trio Ada Berg": { Albums: [row("Trio", "Ada Berg", "late"), early] },
+      },
     );
   const first = roon();
   assert.equal(await play(first.api, living, { ...music, search: "ada berg trio" }), "Playing Trio (Album of 1956)");
   assert.deepEqual(first.asked, ["albums", "ada berg trio"]);
   assert.deepEqual(first.played, ["Trio (Album of 1956)/early in living"]);
-  // Links from before there was a search text still work, or say that they do not.
+  // Links from before there was a search text still work. Roon does not list this album for its own title, but does so
+  // without the part in brackets.
   const old = roon();
-  assert.equal(await said(play(old.api, living, music)), 'Nothing was played. "Trio (Album of 1956)" was not found.');
-  assert.deepEqual(old.asked, ["albums", "Trio (Album of 1956) Ada Berg", "Trio (Album of 1956)"]);
+  assert.equal(await play(old.api, living, music), "Playing Trio (Album of 1956)");
+  assert.deepEqual(old.asked, ["albums", "Trio (Album of 1956) Ada Berg", "Trio Ada Berg"]);
+  assert.deepEqual(old.played, ["Trio (Album of 1956)/early in living"]);
   // Nothing is asked twice.
   const same = roon();
-  await said(play(same.api, living, { ...music, search: "Trio (Album of 1956)" }));
-  assert.deepEqual(same.asked, ["albums", "Trio (Album of 1956)", "Trio (Album of 1956) Ada Berg"]);
+  const gone = { ...music, title: "Duo [Live]", search: "Duo [Live]" };
+  assert.equal(await said(play(same.api, living, gone)), 'Nothing was played. "Duo [Live]" was not found.');
+  assert.deepEqual(same.asked, ["albums", "Duo [Live]", "Duo [Live] Ada Berg", "Duo Ada Berg"]);
 });
 
-test("plays another cover only when Roon shows a single recording", async () => {
+test("plays nothing when only another cover is there, because it can be another recording", async () => {
   const music = { ...link, image: "new" };
   const search = (...albums: BrowseItem[]) => ({ "Kind of Blue": { Albums: albums } });
-  const one = fakeRoon({ albums: [blue("a")] }, search(blue("a")));
-  assert.equal(await play(one.api, living, music), "Playing Kind of Blue (its cover has changed)");
-  assert.deepEqual(one.played, ["Kind of Blue/a in living"]);
-  // Either of the two may be the one that was meant, wherever it is.
-  const two = [
-    fakeRoon({ albums: [blue("a"), blue("b")] }),
+  const others = [
+    fakeRoon({ albums: [blue("a")] }, search(blue("a"))),
+    fakeRoon({ albums: [blue()] }),
     fakeRoon({}, search(blue("a"), blue("b"))),
     fakeRoon({ albums: [blue("a")] }, search(blue("b"))),
   ];
-  for (const { api, played } of two) {
-    assert.equal(await said(play(api, living, music)), 'Nothing was played. 2 albums match "Kind of Blue".');
+  for (const { api, played } of others) {
+    assert.match(
+      await said(play(api, living, music)),
+      /^Nothing was played\. "Kind of Blue" has another cover now, so it may be another recording\.$/,
+    );
     assert.deepEqual(played, []);
   }
 });
@@ -157,8 +163,10 @@ test("finds playlists and stations by name, however many tracks they have now", 
       row("Jazz", "97 Tracks"),
       row("Sleep", "3 Tracks"),
       row("Sleep", "9 Tracks"),
+      row("Morning", "12 Tracks"),
+      row("Morning", "12 Tracks"),
     ],
-    internet_radio: [row("Radio Nine", undefined, undefined, "action")],
+    internet_radio: ["Radio Nine", "Radio Ten", "Radio Ten"].map((name) => row(name, undefined, undefined, "action")),
   });
   assert.deepEqual(await listMusic(api, "playlist", "jazz"), [
     { kind: "playlist", title: "Jazz Piano", subtitle: "9 Tracks" },
@@ -167,6 +175,9 @@ test("finds playlists and stations by name, however many tracks they have now", 
   await play(api, living, { kind: "playlist", title: "Jazz", subtitle: "41 Tracks" });
   await play(api, living, { kind: "station", title: "Radio Nine" });
   assert.match(await said(play(api, living, { kind: "playlist", title: "Sleep" })), /2 playlists match "Sleep"/);
+  // They are listed without a cover, so looking the same does not mean that the same music is in them.
+  assert.match(await said(play(api, living, { kind: "playlist", title: "Morning" })), /2 playlists match "Morning"/);
+  assert.match(await said(play(api, living, { kind: "station", title: "Radio Ten" })), /2 stations match "Radio Ten"/);
   assert.match(await said(play(api, living, { kind: "playlist", title: "Jaz" })), /"Jaz" was not found/);
   assert.deepEqual(played, ["Jazz/ in living", "Radio Nine/ in living"]);
   assert.ok(asked.every((text) => text === "playlists" || text === "internet_radio"));
@@ -185,6 +196,14 @@ test("numbers results that read the same, and plays the one that is taken", asyn
   for (const choice of choices) await play(api, living, choice);
   assert.deepEqual(played, ["Kind of Blue/a in living", "Kind of Blue/p in living", "Kind of Blue/b in living"]);
   assert.deepEqual(await listMusic(api, "album", "nothing"), []);
+});
+
+test("tells how many tracks look the same, but not how often an album is listed", async () => {
+  const adagio = row("II. Adagio", "Ada Berg", "box", "action_list");
+  const { api } = fakeRoon({}, { ada: { Albums: [blue("a"), blue("a")], Tracks: [adagio, adagio] } });
+  const track = { kind: "track", title: "II. Adagio", subtitle: "Ada Berg", image: "box", search: "ada", entries: 2 };
+  assert.deepEqual(await listMusic(api, "track", "ada"), [track]);
+  assert.deepEqual(await listMusic(api, "album", "ada"), [{ ...link, image: "a", search: "ada" }]);
 });
 
 test("takes results from Roon's group for them, not from the best match above", async () => {

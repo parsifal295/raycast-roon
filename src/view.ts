@@ -129,7 +129,7 @@ export function noZone(zones: Zone[], chosen?: SavedZone): string {
 
 // Thrown instead of playing the wrong music or in the wrong room. The reason is for what to suggest next.
 export class Refusal extends Error {
-  reason: "missing" | "several" | "zone";
+  reason: "missing" | "several" | "cover" | "zone";
 
   constructor(reason: Refusal["reason"], message: string) {
     super(message);

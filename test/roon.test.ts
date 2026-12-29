@@ -764,6 +764,7 @@ function fakeCore(port = 0) {
     zones: [zone("Desk", "playing", "first")],
     volume: [] as object[],
     searches: [] as string[],
+    searchTime: 200,
     registrations: 0,
     // How long the next connections take before they can register.
     delays: [] as number[],
@@ -825,7 +826,8 @@ function fakeCore(port = 0) {
         const { input } = JSON.parse(payload);
         core.searches.push(input);
         const list = { title: "Search", subtitle: input, level: 0, count: 1 };
-        setTimeout(() => socket.readyState === 1 && reply("COMPLETE", "Success", { action: "list", list }), 200);
+        const send = () => socket.readyState === 1 && reply("COMPLETE", "Success", { action: "list", list });
+        setTimeout(send, core.searchTime);
       }
       if (name.endsWith("/load")) {
         reply("COMPLETE", "Success", { items: [{ title: core.searches.at(-1), hint: "list" }], offset: 0, list: {} });
@@ -994,7 +996,7 @@ test("commands take turns on the single connection Roon allows", { timeout: 15_0
   core.server.close();
 });
 
-function start(core: ReturnType<typeof fakeCore>, turn: ReturnType<typeof makeTurn>, polite = false) {
+function start(core: ReturnType<typeof fakeCore>, turn: ReturnType<typeof makeTurn>, polite = false, brief = false) {
   const { connectRoon } = bundleRoon();
   const command = { events: [] as boolean[], elsewhere: 0, roon: undefined as any, stop: () => {} };
   const store = { load: async () => ({ address: core.address }), save: () => {} };
@@ -1002,7 +1004,7 @@ function start(core: ReturnType<typeof fakeCore>, turn: ReturnType<typeof makeTu
     command.roon = next ?? command.roon;
     command.events.push(!!next);
   };
-  const started = connectRoon({ store, turn, polite, onChange, onElsewhere: () => command.elsewhere++ });
+  const started = connectRoon({ store, turn, polite, brief, onChange, onElsewhere: () => command.elsewhere++ });
   return started.then((stop: () => void) => Object.assign(command, { stop })) as Promise<typeof command>;
 }
 
@@ -1071,6 +1073,25 @@ test("searches survive a connection that is replaced under them", { timeout: 10_
   assert.deepEqual(core.searches, ["first", "first", "second"]);
   assert.ok(list.events.every(Boolean));
   list.stop();
+  core.close();
+});
+
+test("a view that is opened during a search waits until that has its answer", { timeout: 20_000 }, async () => {
+  const [core, turn] = [fakeCore(), makeTurn()];
+  const quicklink = await start(core, turn, false, true);
+  await until(() => quicklink.roon);
+  // Longer than a request waits for a connection that nobody has.
+  core.searchTime = 5500;
+  const found = new BrowseSession(quicklink.roon, "search").root("first").finally(() => quicklink.stop());
+  await until(() => core.searches.length);
+  const view = await start(core, turn);
+  await until(() => view.roon);
+  const shown = new BrowseSession(view.roon, "search").root("second");
+  assert.equal((await found).items[0].title, "first");
+  core.searchTime = 0;
+  assert.equal((await shown).items[0].title, "second");
+  assert.ok([...quicklink.events, ...view.events].every(Boolean));
+  view.stop();
   core.close();
 });
 

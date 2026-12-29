@@ -51,7 +51,13 @@ test("fills in a name that keeps the artist and the zone when a title is long", 
 
 // The real action and command, with Raycast and the connection replaced.
 async function bundle() {
-  const [stub, roon, entry, outfile] = ["raycast.cjs", "connection.cjs", "entry.ts", "quicklink.cjs"].map((name) =>
+  const [stub, roon, entry, outfile, support] = [
+    "raycast.cjs",
+    "connection.cjs",
+    "entry.ts",
+    "quicklink.cjs",
+    "support",
+  ].map((name) =>
     // The real path, or the connection would be in the bundle twice.
     join(realpathSync(tmpdir()), `${process.pid}-quicklink-${name}`),
   );
@@ -60,7 +66,7 @@ async function bundle() {
     `const saved = new Map(), shown = [], opened = [];
      module.exports = {
        saved, shown, opened,
-       environment: { supportPath: "/nowhere", assetsPath: ${JSON.stringify(resolve("assets"))}, extensionName: "roon" },
+       environment: { supportPath: ${JSON.stringify(support)}, assetsPath: ${JSON.stringify(resolve("assets"))}, extensionName: "roon" },
        Action: { CreateQuicklink: "quicklink" }, ActionPanel: { Section: "section", Submenu: "submenu" },
        Icon: new Proxy({}, { get: (_, name) => name }),
        LaunchType: {}, Toast: { Style: { Animated: "animated", Failure: "failure" } },
@@ -78,7 +84,15 @@ async function bundle() {
   writeFileSync(
     roon,
     `const roon = (exports.roon = {});
-     exports.connectRoon = async ({ onChange }) => (setImmediate(() => onChange(roon)), () => {});`,
+     exports.connectRoon = async ({ onChange }) => {
+       let isOver = false;
+       const send = (name) => async (options) => {
+         if (isOver) throw new Error("Not connected to Roon");
+         return roon[name](options);
+       };
+       setImmediate(() => onChange({ ...roon, browse: send("browse"), load: send("load") }));
+       return () => void (isOver = true);
+     };`,
   );
   const from = (path: string) => JSON.stringify(resolve(path));
   writeFileSync(
@@ -237,11 +251,12 @@ test("says what it plays and where, or why it plays nothing", async () => {
   const jazz = { title: "Jazz", hint: "list" };
   const nine = { title: "Radio Nine", hint: "action" };
   const turnOn = "Nothing was played. Turn it on in Roon, or create the Quicklink again.";
-  const how = "Open Search Roon or Browse Library, press ⌘K on an item, and choose Create Quicklink.";
+  const how = "Press ⌘K on an album, one of your playlists or a station, and choose Create Quicklink.";
   type Failure = [object | undefined, BrowseItem[], (string | undefined)[], string[]];
   const failures: Failure[] = [
     [{ ...trio, title: "Solo" }, [], ['"Solo" was not found', again, "Search Roon"], ["search"]],
-    [{ ...trio, title: "Duo", image: "c" }, [], ['Several albums match "Duo"', again, "Search Roon"], ["search"]],
+    [{ ...trio, image: "c" }, [], ['"Trio" has another cover now', again, "Search Roon"], ["search"]],
+    [{ ...trio, title: "Duo", image: undefined }, [], ['Several albums match "Duo"', again, "Search Roon"], ["search"]],
     [{ ...trio, zone: { name: "Attic", output: "o" } }, [], ["Attic is not available", turnOn, undefined], []],
     [{ kind: "playlist", title: "Jaz" }, [jazz], ['"Jaz" was not found', again, "Play Playlist"], ["playlists"]],
     [
@@ -259,14 +274,53 @@ test("says what it plays and where, or why it plays nothing", async () => {
   // Without a link, and with one that has been changed by hand or comes from a later version.
   for (const nothing of [undefined, null, {}]) {
     const { started } = await run(nothing as never);
-    assert.deepEqual(started, ["failure", "No music selected", how, "Search Roon"]);
+    assert.deepEqual(started, ["failure", "No music selected", how, "Browse Library"]);
+    // The only place that has all three.
+    assert.deepEqual(opened, ["browse-library"]);
   }
   const unread = await run({ ...trio, kind: "work" });
   assert.deepEqual(unread.started, [
     "failure",
     "This Quicklink cannot be read",
     "Nothing was played. Create it again.",
-    "Search Roon",
+    "Browse Library",
   ]);
   assert.deepEqual([unread.rest, unread.played], [[], []]);
+});
+
+test("plays only the last of several presses, and that once", { timeout: 10_000 }, async () => {
+  const { command, shown, roon } = kit;
+  const zones = [zone("Living Room"), zone("Study")];
+  const row = (title: string) => ({ title, subtitle: "Ada Berg", image_key: "a", hint: "list" });
+  const press = (title: string, name: string) =>
+    command({
+      launchContext: { kind: "album", title, subtitle: "Ada Berg", image: "a", zone: { name, output: `o-${name}` } },
+    });
+  // The answer for the first press comes right after the second one is done, or never.
+  const cases = ["Trio", "Duo"].flatMap((first) => [true, false].map((isAnswered) => ({ first, isAnswered })));
+  for (const { first, isAnswered } of cases) {
+    const second = "Duo";
+    const played = setUp(zones, [row("Trio"), row("Duo")]);
+    const { browse } = roon;
+    let answer = () => {};
+    roon.browse = async (options: BrowseOptions) => {
+      roon.browse = browse;
+      await new Promise<void>((resolve) => (answer = resolve));
+      return browse(options);
+    };
+    const earlier = press(first, "Living Room");
+    while (roon.browse !== browse) await new Promise((resolve) => setTimeout(resolve, 5));
+    await press(second, "Study");
+    if (isAnswered) answer();
+    await earlier;
+    answer();
+    // Whatever is still on its way.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.deepEqual(played, [`${second}/a in Study`]);
+    assert.deepEqual(
+      shown.filter((entry: unknown) => typeof entry === "string" && entry !== "hidden"),
+      [`Playing ${second} in Study`],
+    );
+    assert.equal(shown.filter(([style]: string[]) => style === "failure").length, 0);
+  }
 });

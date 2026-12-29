@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { environment, LocalStorage } from "@raycast/api";
@@ -55,3 +56,13 @@ export const turn: Turn = {
     if (turn.holder()?.id === id) rmSync(TURN_FILE, { force: true });
   },
 };
+
+const PRESS_FILE = join(environment.supportPath, "press");
+
+// Marks this press of a Quicklink as the last one. Returns whether it still is.
+export function press(): () => boolean {
+  const id = randomUUID();
+  mkdirSync(environment.supportPath, { recursive: true });
+  writeFileSync(PRESS_FILE, id);
+  return () => readFileSync(PRESS_FILE, "utf8") === id;
+}

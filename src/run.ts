@@ -14,11 +14,16 @@ import {
   type ZoneInWords,
 } from "./view";
 
-export async function withRoon<T>(task: (roon: Roon) => Promise<T>): Promise<T> {
+// A task that is no longer wanted ends at once. It has no connection after that, so nothing more reaches Roon.
+export async function withRoon<T>(task: (roon: Roon) => Promise<T>, isWanted?: () => boolean): Promise<T> {
   let disconnect: (() => void) | undefined;
   let timeout: NodeJS.Timeout | undefined;
+  let check: NodeJS.Timeout | undefined;
+  const unwanted = new Promise<never>((_, reject) => {
+    if (isWanted) check = setInterval(() => isWanted() || reject(new Error("Not wanted any more")), 100);
+  });
   try {
-    const roon = await new Promise<Roon>((resolve, reject) => {
+    const connected = new Promise<Roon>((resolve, reject) => {
       timeout = setTimeout(() => reject(new Error("Not connected. Run Connect to Roon first.")), 8000);
       const onChange = (next: Roon | undefined) => {
         if (!next) return;
@@ -26,10 +31,12 @@ export async function withRoon<T>(task: (roon: Roon) => Promise<T>): Promise<T> 
         saveLast({ zones: next.zones, at: Date.now() });
         resolve(next);
       };
-      connectRoon({ store, turn, onChange }).then((stop) => (disconnect = stop), reject);
+      connectRoon({ store, turn, brief: true, onChange }).then((stop) => (disconnect = stop), reject);
     });
-    return await task(roon);
+    const roon = await Promise.race([connected, unwanted]);
+    return await Promise.race([task(roon), unwanted]);
   } finally {
+    clearInterval(check);
     clearTimeout(timeout);
     disconnect?.();
   }
@@ -48,7 +55,7 @@ export const open = (name: string) => launchCommand({ name, type: LaunchType.Use
 type ZoneTask = (roon: Roon, zone: Zone) => Promise<string>;
 
 // Runs a task in the zone that a Quicklink or the AI asks for and in no other, or else in the current one.
-export const inZone = (task: ZoneTask, wanted?: SavedZone) =>
+export const inZone = (task: ZoneTask, wanted?: SavedZone, isWanted?: () => boolean) =>
   withRoon(async (roon) => {
     const { zones } = roon;
     const [chosen, recent] = await Promise.all([loadZone(), loadRecent()]);
@@ -69,7 +76,7 @@ export const inZone = (task: ZoneTask, wanted?: SavedZone) =>
     // Earlier versions saved the name alone, which grouping changes.
     if (chosen && !chosen.output) await saveZone(savedZone(zone));
     return task(roon, zone);
-  });
+  }, isWanted);
 
 // Runs a command on the current zone and reports the result it returns.
 export async function runOnZone(task: ZoneTask) {

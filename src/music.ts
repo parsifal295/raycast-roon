@@ -25,8 +25,9 @@ export type Music = {
 // What a Quicklink holds. People keep them for years, so fields can be added, but never renamed or given another
 // meaning. Older versions ignore a field they do not know, so what they must not play needs a new kind.
 export type Link = Music & { zone?: SavedZone };
-// What the AI can choose from. Results that read the same are numbered, because only their covers differ.
-export type Choice = Music & { copy?: number };
+// What the AI can choose from. Results that read the same are numbered, because only their covers differ. Tracks that
+// also share the cover are one choice with their number, because in a box they can belong to different works.
+export type Choice = Music & { copy?: number; entries?: number };
 
 type Found = { session: BrowseSession; level: number; items: BrowseItem[] };
 
@@ -60,9 +61,12 @@ export async function listMusic(api: BrowseApi, kind: Kind, text: string): Promi
   const isSearch = !!GROUPS[kind];
   const items = isSearch ? (await search(api, kind, text)).items : filterItems((await own(api, kind)).items, text);
   // Two that look the same in every way are no choice.
+  const entries = new Map<string, number>();
+  for (const item of items) entries.set(look(item), (entries.get(look(item)) ?? 0) + 1);
   const shown = [...new Map(items.map((item) => [look(item), item])).values()];
   return shown.map((item) => {
     const alike = shown.filter((other) => itemId(other) === itemId(item));
+    const count = entries.get(look(item))!;
     return {
       kind,
       title: item.title,
@@ -70,6 +74,7 @@ export async function listMusic(api: BrowseApi, kind: Kind, text: string): Promi
       ...(item.image_key && { image: item.image_key }),
       ...(isSearch && { search: text }),
       ...(alike.length > 1 && { copy: alike.indexOf(item) + 1 }),
+      ...(kind === "track" && count > 1 && { entries: count }),
     };
   });
 }
@@ -82,35 +87,37 @@ async function find(api: BrowseApi, { kind, title, subtitle, image, search: text
     plain(item.title) === plain(title) && (by === undefined || plain(item.subtitle ?? "") === plain(by));
   // One name narrows the search down. With a whole cast Roon may find nothing.
   const name = by?.split(/[,/;&]| feat/)[0] ?? "";
-  const texts = new Set([text ?? "", `${title} ${name}`.trim(), title].filter(Boolean));
+  // Roon lists "Goldberg Variations (Album of 1956)" only for a text without the part in brackets.
+  const bare = title.replace(/\s*[([][^()[\]]*[)\]]/g, "");
+  const texts = new Set([text ?? "", `${title} ${name}`.trim(), `${bare} ${name}`.trim(), title].filter(Boolean));
   const places = [
     ...(LISTS[kind] ? [() => own(api, kind, zoneId)] : []),
     ...(GROUPS[kind] ? [...texts].map((entry) => () => search(api, kind, entry, zoneId)) : []),
   ];
-  const others: Found[] = [];
+  const short = shorten(title);
+  let hasOther = false;
   for (const open of places) {
     const place = await open();
     const same = place.items.filter(isSame);
-    const exact = same.filter((item) => image && item.image_key === image);
-    if (exact.length) return { ...place, items: exact };
-    if (same.length) others.push({ ...place, items: same });
-    // Only a cover tells that another recording is meant.
-    if (same.length && !image) break;
+    const items = image ? same.filter((item) => item.image_key === image) : same;
+    if (items.length) {
+      // Without a cover, as playlists and stations are listed, two can hold different music and still look the same.
+      const count = items[0].image_key ? new Set(items.map(look)).size : items.length;
+      if (count > 1) throw new Refusal("several", `Nothing was played. ${count} ${kind}s match "${short}".`);
+      return { ...place, items };
+    }
+    hasOther ||= same.length > 0;
   }
-  const looks = new Set(others.flatMap(({ items }) => items.map(look)));
-  const short = shorten(title);
-  if (!looks.size) throw new Refusal("missing", `Nothing was played. "${short}" was not found.`);
-  if (looks.size > 1) throw new Refusal("several", `Nothing was played. ${looks.size} ${kind}s match "${short}".`);
-  return others[0];
+  if (!hasOther) throw new Refusal("missing", `Nothing was played. "${short}" was not found.`);
+  // Nothing in Roon tells an album with a new cover from another recording.
+  throw new Refusal("cover", `Nothing was played. "${short}" has another cover now, so it may be another recording.`);
 }
 
 // Returns what plays, with what the user could not know otherwise.
 export async function play(api: BrowseApi, zone: Zone, music: Music): Promise<string> {
   const { session, level, items } = await find(api, music, zone.zone_id);
   await session.play(items[0], level, zone.zone_id);
-  const isOther = music.image && items[0].image_key !== music.image;
-  const doubt = isOther ? " (its cover has changed)" : items.length > 1 ? ` (first of ${items.length} alike)` : "";
-  return `Playing ${shorten(music.title)}${doubt}`;
+  return `Playing ${shorten(music.title)}${items.length > 1 ? ` (first of ${items.length} alike)` : ""}`;
 }
 
 const isText = (value: unknown) => typeof value === "string" && value !== "";
