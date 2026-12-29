@@ -214,8 +214,8 @@ test("tells recordings that read the same apart by an id", async () => {
     const { image, info } = await card("play-music", input);
     return [image, info.at(-1).value];
   };
-  assert.deepEqual(await matches(first), ["http://roon/a", "1 of 2, check the cover"]);
-  assert.deepEqual(await matches(other), ["http://roon/b", "2 of 2, check the cover"]);
+  assert.deepEqual(await matches(first), ["http://roon/a", "1 of 2 with this title and artist"]);
+  assert.deepEqual(await matches(other), ["http://roon/b", "2 of 2 with this title and artist"]);
   assert.deepEqual(await matches(piano), ["http://roon/p", undefined]);
   assert.match(await call("play-music", first), /^Playing Kind of Blue in Study\. It is the first of 2 .* another\.$/);
   assert.equal(await call("play-music", other), "Playing Kind of Blue in Study");

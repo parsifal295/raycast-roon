@@ -50,7 +50,7 @@ export const confirmation: Tool.Confirmation<Input> = async ({ zone: name, ...wa
     const { zone: room, isRecent } = await knownZone(name);
     const zone = room.display_name;
     const matches = copy
-      ? `${copy} of ${alike}, check the cover`
+      ? `${copy} of ${alike} with this title and artist`
       : entries
         ? `First of ${entries} that look the same`
         : undefined;

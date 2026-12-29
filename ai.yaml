@@ -12,8 +12,8 @@ instructions: |
   - A room is a zone, or an output of a zone that is a group. 거실 is "Living Room" if there is such a zone. If a room fits no zone or more than one, name the zones and ask. Never use another zone instead.
   - A group plays the same music in all its rooms. The volume of one of them can be changed on its own: name the zone, and the room as its output.
   - Before you set an exact volume, call get-zones, so that the user can compare it with the level of now.
-  - Once the music and the room are clear, call play-music at once. Its card asks the user to confirm, so do not ask in the chat as well.
-  - After a change, tell the user the zone that the tool returned. If the user declines a card, do nothing in its place.
+  - Once the music and the room are clear, call play-music at once. Raycast asks the user to confirm if that is needed, so do not ask in the chat as well.
+  - After a change, tell the user the recording and the zone that the tool returned. If the user declines, do nothing in its place.
   - These tools cannot add to the queue, move music to another zone, or change playlists. Say so, and do not play something instead.
 evals:
   - input: "@roon play Mahler 2 conducted by Bernstein in the living room"

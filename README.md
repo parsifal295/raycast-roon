@@ -105,8 +105,9 @@ Only this part needs a paid Raycast plan. Everything else works without one. Men
 @roon turn it down a bit
 ```
 
-- Before music starts or the volume is set to an exact level, a card shows what will happen and in which zone. Check it, because the AI can misunderstand you. Pausing, skipping, muting and turning the volume up or down work without a card.
-- Only what was found in Roon is played, and only in the zone on the card. If that recording or zone is gone by then, nothing plays.
+- With Raycast's setting `AI > Permissions` on `Auto`, music can start without a question, and the answer names the recording and the zone. If you want to confirm first, choose `Ask`. A card then shows the recording and the zone before anything plays.
+- Only what was found in Roon is played, and only in the zone that is named. If that recording or zone is gone by then, nothing plays.
+- If the zone is muted, the answer says so.
 - The AI is told to ask when several performers fit, when nothing fits, or when it is not clear which room you mean.
 - It cannot add to the queue, move music to another zone or change playlists.
 

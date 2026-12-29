@@ -225,7 +225,7 @@
     {
       "name": "play-music",
       "title": "Play Music",
-      "description": "Play a result of Find Music in a zone, in place of what is playing there. Shows a card with the recording and the zone before it starts."
+      "description": "Play a result of Find Music in a zone, in place of what is playing there. Depending on the AI permissions in Raycast, it asks first."
     },
     {
       "name": "get-zones",
@@ -240,7 +240,7 @@
     {
       "name": "change-volume",
       "title": "Change Volume",
-      "description": "Turn the volume of a zone, or of one room in a group, up or down, mute it, or set an exact level. Shows a card before it sets a level."
+      "description": "Turn the volume of a zone, or of one room in a group, up or down, mute it, or set an exact level. Depending on the AI permissions in Raycast, it asks before it sets a level."
     }
   ]
 }
