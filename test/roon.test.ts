@@ -680,6 +680,10 @@ function fakeCore(port = 0) {
   const core = {
     server,
     controls: [] as string[],
+    played: [] as number[],
+    // The ids of the extensions that have connected.
+    extensions: [] as string[],
+    zones: [zone("Desk", "playing", "first")],
     volume: [] as object[],
     searches: [] as string[],
     registrations: 0,
@@ -709,6 +713,7 @@ function fakeCore(port = 0) {
       }
       if (name.endsWith("/register")) {
         core.registrations++;
+        core.extensions.push(JSON.parse(payload).extension_id);
         if (registered && registered !== socket) registered.send(Buffer.alloc(0));
         registered = socket;
         reply("CONTINUE", "Registered", {
@@ -719,8 +724,11 @@ function fakeCore(port = 0) {
       }
       if (name.endsWith("/subscribe_zones")) {
         core.push = (body) => reply("CONTINUE", "Changed", body);
-        reply("CONTINUE", "Subscribed", { zones: [zone("Desk", "playing", "first")] });
+        reply("CONTINUE", "Subscribed", { zones: core.zones });
       }
+      if (name.endsWith("/get_zones")) reply("COMPLETE", "Success", { zones: core.zones });
+      // The real one plays the item, but does not answer.
+      if (name.endsWith("/play_from_here")) core.played.push(JSON.parse(payload).queue_item_id);
       if (name.endsWith("/browse")) {
         const { input } = JSON.parse(payload);
         core.searches.push(input);
@@ -772,12 +780,63 @@ test("pairs, saves the token, follows zone changes and sends controls", { timeou
     { output_id: "infrared", how: "relative", value: -1 },
   ]);
 
+  await roon.playFromHere(roon.zones[0], { queue_item_id: 7 });
+  assert.deepEqual(core.played, [7]);
+
   core.push({ zones_changed: [zone("Desk", "paused", "second")] });
   await until(() => roon.zones[0].now_playing.three_line.line1 === "second");
 
   stop();
   core.server.close();
 });
+
+test("asks again for the state of a zone that grouping has just made", { timeout: 10_000 }, async () => {
+  const { connectRoon } = bundleRoon();
+  const core = fakeCore();
+  let roon: any;
+  const store = { load: async () => ({ address: core.address }), save: () => undefined };
+  const stop = await connectRoon({ store, turn: makeTurn(), onChange: (next: any) => (roon = next) });
+  await until(() => roon);
+  core.zones = [zone("Desk + 1", "playing", "first")];
+  core.push({ zones_removed: ["Desk"], zones_added: [zone("Desk + 1", "stopped")] });
+  await until(() => roon.zones[0].display_name === "Desk + 1");
+  assert.equal(roon.zones[0].state, "stopped");
+  await until(() => roon.zones[0].state === "playing");
+  assert.equal(roon.zones[0].now_playing.three_line.line1, "first");
+  stop();
+  core.server.close();
+});
+
+test(
+  "gives every Mac an id of its own, and keeps the approval of an earlier version",
+  { timeout: 10_000 },
+  async () => {
+    const { connectRoon } = bundleRoon();
+    const core = fakeCore();
+    const connect = async (state: object) => {
+      let saved = state;
+      let isReady = false;
+      const store = {
+        load: async () => ({ address: core.address, ...structuredClone(saved) }),
+        save: (next: object) => (saved = structuredClone(next)),
+      };
+      const stop = await connectRoon({ store, turn: makeTurn(), onChange: () => (isReady = true) });
+      await until(() => isReady);
+      stop();
+      return saved;
+    };
+    const first = await connect({});
+    await connect(first);
+    await connect({});
+    await connect({ tokens: { core: "secret" } });
+    const [id, again, other, old] = core.extensions;
+    assert.equal(again, id);
+    assert.notEqual(other, id);
+    assert.equal(old, "com.github.parsifal295.raycast-roon");
+    for (const own of [id, other]) assert.ok(own.startsWith(`${old}.`));
+    core.server.close();
+  },
+);
 
 test("commands take turns on the single connection Roon allows", { timeout: 15_000 }, async () => {
   const { connectRoon } = bundleRoon();
