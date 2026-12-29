@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -338,7 +338,7 @@ test("does not guess between zones with the same name, and never toggles by mist
 // The real run.ts, with Raycast and the connection replaced.
 async function bundleRun() {
   const [stub, roon, entry, bundle] = ["raycast.cjs", "connection.cjs", "entry.ts", "run.cjs"].map((name) =>
-    join(tmpdir(), `${process.pid}-${name}`),
+    join(realpathSync(tmpdir()), `${process.pid}-${name}`),
   );
   writeFileSync(
     stub,
