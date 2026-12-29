@@ -82,7 +82,7 @@ export default function NowPlaying() {
   const playback = [shuffle && "Shuffle", loop !== "disabled" && `Repeat ${REPEAT_LABELS[loop]}`].filter(Boolean);
   const rows = 2 + [hasProgress, hasVolume, playback.length].filter(Boolean).length;
   // With Repeat Track, the same track comes next and not the queue.
-  const next = loop === "loop_one" ? [] : upNext(queue ?? [], playing, Math.min(MAX_ROWS - rows, MAX_NEXT));
+  const next = loop === "loop_one" ? [] : upNext(queue ?? [], zone, Math.min(MAX_ROWS - rows, MAX_NEXT));
   const run = (task: () => Promise<unknown>) => () => task().catch(showFailure);
 
   return (
@@ -98,7 +98,7 @@ export default function NowPlaying() {
           />
           {hasProgress ? (
             <Detail.Metadata.Label
-              title={`${formatTime(Math.max(0, length - position))} left`}
+              title={`${formatTime(length - position)} left`}
               text={progressBar(position, length)}
             />
           ) : null}

@@ -25,6 +25,7 @@ import {
   escapeMarkdown,
   formatTime,
   isPlaying,
+  keywords,
   menuTitle,
   nextRepeat,
   pickZone,
@@ -134,7 +135,11 @@ test("applies queue changes in order", () => {
 
 test("lists what plays after the current track, without repeating the work", () => {
   const item = (id: number, line1: string, length?: number) => ({ queue_item_id: id, length, three_line: { line1 } });
-  const track = (line1: string, length?: number) => ({ length, three_line: { line1 } });
+  const track = (line1: string, length?: number) => ({
+    ...zone("Desk", "playing"),
+    now_playing: { length, three_line: { line1 } },
+    queue_items_remaining: 6,
+  });
   const queue = [
     item(1, "Trio: Bolling: Trio: I. Allegro", 60),
     item(2, "Trio: Bolling: Trio: II. Adagio", 492),
@@ -165,12 +170,18 @@ test("does not pass the next work off as the next movement", () => {
   const item = (id: number, line1: string, length: number) => ({ queue_item_id: id, length, three_line: { line1 } });
   const queue = [item(1, "Piano Concerto No. 1, Op. 15", 2034), item(2, "Piano Concerto No. 2, Op. 19", 1750)];
   const next = { id: 2, title: "Piano Concerto No. 2, Op. 19", length: 1750 };
-  const movement = { length: 823, three_line: { line1: "Concerto No. 1 Op. 15: 1. Allegro con brio" } };
-  assert.deepEqual(upNext(queue, movement, 3), [{ ...next, label: "After This Work" }]);
+  const movement = (length: number, left = 2) => ({
+    ...zone("Desk", "playing"),
+    now_playing: { length, three_line: { line1: "Concerto No. 1 Op. 15: 1. Allegro con brio" } },
+    queue_items_remaining: left,
+  });
+  assert.deepEqual(upNext(queue, movement(823), 3), [{ ...next, label: "After This Work" }]);
   // A work with a single movement is followed by the next one.
-  assert.deepEqual(upNext(queue, { ...movement, length: 2034 }, 3), [{ ...next, label: "Up Next" }]);
+  assert.deepEqual(upNext(queue, movement(2034), 3), [{ ...next, label: "Up Next" }]);
   // Longer than what is in front of the queue, so the queue has not caught up yet.
-  assert.deepEqual(upNext(queue, { ...movement, length: 2035 }, 3), []);
+  assert.deepEqual(upNext(queue, movement(2035), 3), []);
+  // A single track has just ended. The queue starts with the concerto already, while the zone still reports the track.
+  assert.deepEqual(upNext(queue, movement(823, 3), 3), []);
 });
 
 test("accepts only volume levels the output supports", () => {
@@ -186,6 +197,7 @@ test("cycles repeat and formats times", () => {
   assert.deepEqual((["disabled", "loop", "loop_one"] as const).map(nextRepeat), ["loop", "loop_one", "disabled"]);
   assert.equal(formatTime(65), "1:05");
   assert.equal(formatTime(3725), "1:02:05");
+  assert.equal(formatTime(-3), "0:00");
 });
 
 test("always shows the knob on the progress bar", () => {
@@ -193,6 +205,7 @@ test("always shows the knob on the progress bar", () => {
   assert.equal(progressBar(492, 1258), "━━━━━━●─────────");
   assert.equal(progressBar(1258, 1258), "━━━━━━━━━━━━━━━●");
   assert.equal(progressBar(1300, 1258), "━━━━━━━━━━━━━━━●");
+  assert.equal(progressBar(-60, 1258), "●───────────────");
   assert.equal(progressBar(30, 60, 5), "━━●──");
 });
 
@@ -458,6 +471,15 @@ test("finds titles by what a keyboard can type", () => {
   assert.deepEqual(filterItems(items, "Don’t")[0].title, "Don’t Stop");
 });
 
+test("finds queued tracks by quoted, joined and hyphenated words", () => {
+  const words = keywords(['Concerto No. 5 "Emperor"', "AC/DC", "Jean-Yves Thibaudet", undefined]);
+  for (const word of ["Emperor", '"Emperor"', "AC/DC", "DC", "Jean-Yves", "Yves"])
+    assert.ok(words.includes(word), word);
+  // Vowel signs belong to their letter.
+  assert.deepEqual(keywords(["हिन्दी रवि"]), ["हिन्दी", "रवि"]);
+  assert.deepEqual(keywords([undefined]), []);
+});
+
 test("mutes and unmutes a group by the outputs that can be muted", async () => {
   const on = { type: "number", value: 20, is_muted: false };
   const off = { ...on, is_muted: true };
@@ -526,7 +548,9 @@ test("plays in the zone chosen at the start, also when another zone takes over",
 });
 
 test("shows titles as plain text and volume with its unit", () => {
-  assert.equal(escapeMarkdown("1. *Largo* [Live] #2"), "1\\. \\*Largo\\* \\[Live\\] \\#2");
+  assert.equal(escapeMarkdown("1. *Largo* [Live] #2"), "1&#46; &#42;Largo&#42; &#91;Live&#93; &#35;2");
+  // Raycast reads a bracket after a backslash as the start of a formula.
+  assert.doesNotMatch(escapeMarkdown("Mia (Live) [Remix] \\(x\\)"), /\\/);
   const label = (volume?: object) => volumeLabel({ output_id: "1", display_name: "Amp", volume } as never);
   assert.equal(label({ type: "db", value: -20 }), "-20 dB");
   assert.equal(label({ type: "number", value: 28 }), "28");

@@ -3,7 +3,7 @@ import RoonApi, { type Connection } from "node-roon-api";
 import RoonApiBrowse from "node-roon-api-browse";
 import RoonApiTransport from "node-roon-api-transport";
 import type { BrowseApi } from "./browse";
-import { applyQueue, type Output, type QueueItem, type Settings, type Zone } from "./view";
+import { applyQueue, type Output, QUEUE_LIMIT, type QueueItem, type Settings, type Zone } from "./view";
 
 export type Control = "playpause" | "previous" | "next" | "play" | "pause";
 export type Roon = BrowseApi & {
@@ -87,7 +87,6 @@ function createApi(transport: RoonApiTransport, browser: RoonApiBrowse): Omit<Ap
 // The turn says which command may be connected, so that they do not keep dropping each other.
 export type Holder = { id: string; isPolite: boolean; isConnected: boolean };
 export type Turn = { holder: () => Holder | undefined; hold: (holder: Holder) => void; release: (id: string) => void };
-export const QUEUE_LIMIT = 100;
 export const TURN_TTL = 3000;
 const TICK = 500;
 // Connecting again takes less than this, even when the first attempt fails, so a shorter loss is not reported.

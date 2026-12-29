@@ -18,6 +18,8 @@ export type Zone = {
   is_next_allowed?: boolean;
   is_previous_allowed?: boolean;
   is_play_allowed?: boolean;
+  // Counts the item that plays.
+  queue_items_remaining?: number;
   now_playing?: {
     image_key?: string;
     length?: number;
@@ -32,6 +34,8 @@ export type QueueItem = {
   image_key?: string;
   three_line: { line1: string; line2?: string; line3?: string };
 };
+// How much of the queue Roon is asked for.
+export const QUEUE_LIMIT = 100;
 export type QueueUpdate = {
   items?: QueueItem[];
   changes?: { operation: "insert" | "remove"; index: number; count?: number; items?: QueueItem[] }[];
@@ -77,12 +81,18 @@ export function splitTitle(title: string): [string, string | undefined] {
 
 // The zone and the queue arrive separately, so the playing track is looked up instead of taken to be the first one.
 // Roon may also queue a classical work as one item, which has a title of its own and the length of all movements.
-export function upNext(queue: QueueItem[], playing: NonNullable<Zone["now_playing"]>, max: number) {
-  const found = queue.findIndex((item) => item.three_line.line1 === playing.three_line.line1);
+export function upNext(
+  queue: QueueItem[],
+  { now_playing: playing, queue_items_remaining: left = 0 }: Zone,
+  max: number,
+) {
+  const found = queue.findIndex((item) => item.three_line.line1 === playing?.three_line.line1);
   const first = queue[0]?.length ?? 0;
   // Live radio has no length, and the queue does not play after it.
-  const track = playing.length || Infinity;
-  if (found < 0 && first < track) return [];
+  const track = playing?.length || Infinity;
+  // The queue moves on before the zone does, and its new first item is not the work that this track belongs to.
+  const isInStep = queue.length === Math.min(left, QUEUE_LIMIT);
+  if (found < 0 && (first < track || !isInStep)) return [];
   const start = Math.max(found, 0) + 1;
   // Roon does not tell which movements are left, so the next item is not what plays right after this one.
   const label = found < 0 && first > track ? "After This Work" : "Up Next";
@@ -93,6 +103,12 @@ export function upNext(queue: QueueItem[], playing: NonNullable<Zone["now_playin
     return { id, label: index ? "Then" : label, title, length };
   });
 }
+
+// Raycast filters by title only, unless told otherwise, and misses a word in quotes such as "Emperor".
+export const keywords = (lines: (string | undefined)[]) => {
+  const text = lines.filter(Boolean).join(" ");
+  return [...new Set([...text.split(/\s+/), ...text.split(/[^\p{L}\p{M}\p{N}]+/u)])].filter(Boolean);
+};
 
 export const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
@@ -145,18 +161,21 @@ export function checkVolume(output: Output, input: string): number {
   return value;
 }
 
-export function formatTime(seconds: number): string {
+export function formatTime(time: number): string {
+  const seconds = Math.max(0, time);
   const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds % 60)];
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 }
 
 export function progressBar(position: number, length: number, width = 16): string {
-  const played = Math.round(Math.min(position / length, 1) * (width - 1));
+  const played = Math.round(Math.max(0, Math.min(position / length, 1)) * (width - 1));
   return `${"━".repeat(played)}●${"─".repeat(width - 1 - played)}`;
 }
 
-// Titles are plain text, so characters with a meaning in Markdown are escaped.
-export const escapeMarkdown = (text: string) => text.replace(/[\\`*_{}[\]()#+\-.!|<>~&$]/g, "\\$&");
+// Titles are plain text, so characters with a meaning in Markdown are escaped. Not with a backslash, because Raycast
+// reads \(Live\) as a formula.
+export const escapeMarkdown = (text: string) =>
+  text.replace(/[\\`*_{}[\]()#+\-.!|<>~&$]/g, (character) => `&#${character.charCodeAt(0)};`);
 
 export function volumeLabel({ volume }: Output): string {
   if (!volume) return "Fixed";
