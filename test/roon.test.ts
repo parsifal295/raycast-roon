@@ -23,17 +23,21 @@ import {
   checkVolume,
   emptyState,
   escapeMarkdown,
+  findZone,
+  followRecent,
   formatTime,
   isPlaying,
   keywords,
   menuTitle,
   nextRepeat,
+  noZone,
   pickZone,
   progressBar,
+  recentZone,
   remaining,
+  savedZone,
   shortTitle,
   splitTitle,
-  targetZone,
   upNext,
   volumeLabel,
   type Zone,
@@ -45,15 +49,17 @@ const zone = (id: string, state: Zone["state"], title?: string): Zone => ({
   zone_id: id,
   display_name: id,
   state,
+  outputs: [{ output_id: `${id} output`, display_name: id }],
   now_playing: title ? { three_line: { line1: title, line2: "Artist", line3: "Album" } } : undefined,
 });
 
-test("picks the playing zone, and only the named zone when one is set", () => {
+test("picks the playing zone, and only the chosen zone when there is one", () => {
   const zones = [zone("Desk", "paused", "a"), zone("Living", "playing", "b")];
   assert.equal(pickZone(zones)?.zone_id, "Living");
-  assert.equal(pickZone(zones, " desk ")?.zone_id, "Desk");
-  assert.equal(pickZone(zones, "Kitchen"), undefined);
-  assert.equal(pickZone([zone("Desk", "stopped")]), undefined);
+  assert.equal(pickZone(zones, savedZone(zones[0]))?.zone_id, "Desk");
+  assert.equal(pickZone(zones, savedZone(zone("Kitchen", "stopped"))), undefined);
+  // Earlier versions saved the name alone.
+  assert.equal(pickZone(zones, { name: " desk " })?.zone_id, "Desk");
 });
 
 test("offers play unless Roon refuses it, and always offers to stop", () => {
@@ -63,19 +69,70 @@ test("offers play unless Roon refuses it, and always offers to stop", () => {
   assert.equal(canPlay({ ...zone("Desk", "playing"), is_play_allowed: false }), true);
 });
 
-test("stays with the zone whose music has just been paused", () => {
-  const zones = (study: Zone["state"]) => [zone("Kitchen", "paused", "a"), zone("Study", study, "b")];
-  assert.equal(pickZone(zones("paused"))?.zone_id, "Kitchen");
-  assert.equal(pickZone(zones("paused"), undefined, "Study")?.zone_id, "Study");
-  assert.equal(targetZone(zones("paused"), undefined, "Study")?.zone_id, "Study");
-  // Music that plays goes first, and so does the zone the user has chosen.
-  assert.equal(pickZone(zones("loading"), undefined, "Kitchen")?.zone_id, "Study");
-  assert.equal(pickZone(zones("paused"), "Kitchen", "Study")?.zone_id, "Kitchen");
-  assert.equal(pickZone([zones("paused")[0], zone("Study", "stopped")], undefined, "Study")?.zone_id, "Kitchen");
+test("stays with the zone used last, until music starts somewhere else", () => {
+  const rooms = (study: Zone["state"], kids: Zone["state"], kitchen: Zone["state"] = "stopped") => [
+    zone("Kids", kids, "a"),
+    zone("Study", study, "b"),
+    zone("Kitchen", kitchen, kitchen === "stopped" ? undefined : "c"),
+  ];
+  const pick = (zones: Zone[], recent = used, minutes = 0) =>
+    pickZone(zones, undefined, recent, Date.now() + minutes * 60_000)?.zone_id;
+  // Paused here while the children listen to something else.
+  const before = rooms("playing", "playing");
+  const used = recentZone(before[1], before);
+  assert.equal(pick(before), "Study");
+  assert.equal(pick(rooms("paused", "playing")), "Study");
+  assert.equal(pick(rooms("stopped", "playing")), "Study");
+  assert.equal(pick(rooms("paused", "paused")), "Study");
+  assert.equal(pick(rooms("paused", "playing", "loading")), "Kitchen");
+  assert.equal(pick(rooms("paused", "playing"), used, 59), "Study");
+  assert.equal(pick(rooms("paused", "playing"), used, 61), "Kids");
+  assert.equal(pick(rooms("paused", "paused"), used, 61), "Study");
+  // The device is off, so nothing may start in another room by itself.
+  assert.equal(pick(rooms("paused", "paused").slice(0, 1)), undefined);
+  assert.equal(pick(rooms("paused", "playing").slice(0, 1)), "Kids");
+  assert.equal(pick(rooms("paused", "playing"), { name: "Study" }), "Kids");
   assert.deepEqual(
     (["playing", "loading", "paused", "stopped"] as const).map((state) => isPlaying(zone("Desk", state))),
     [true, true, false, false],
   );
+});
+
+test("tells music that starts in another room from music that played there all along", () => {
+  const rooms = (study: Zone["state"], kids: Zone["state"]) => [zone("Kids", kids, "a"), zone("Study", study, "b")];
+  const minute = 60_000;
+  const used = { ...recentZone(rooms("playing", "paused")[1], rooms("playing", "paused")), at: 0 };
+  const watch = (...steps: [number, Zone["state"], Zone["state"]][]) =>
+    steps.reduce((recent, [at, study, kids]) => followRecent(recent, rooms(study, kids), at * minute), used);
+  const pick = (recent: typeof used, at: number, study: Zone["state"], kids: Zone["state"]) =>
+    pickZone(rooms(study, kids), undefined, recent, at * minute)?.zone_id;
+  // The children start later, and then the album in the study ends.
+  const ended = watch([20, "playing", "playing"], [90, "stopped", "playing"]);
+  assert.equal(pick(ended, 100, "stopped", "playing"), "Study");
+  assert.equal(pick(ended, 151, "stopped", "playing"), "Kids");
+  // They stop, and start again.
+  const again = watch([20, "playing", "playing"], [30, "paused", "playing"], [40, "paused", "paused"]);
+  assert.equal(pick(again, 50, "paused", "playing"), "Kids");
+  assert.equal(watch([20, "playing", "paused"]), used);
+  // A zone that is gone keeps its entry.
+  assert.equal(followRecent(used, rooms("playing", "playing").slice(0, 1)), used);
+});
+
+test("finds a zone again after grouping, ungrouping and renaming", () => {
+  const [study, kitchen] = [zone("Study", "paused", "a"), zone("Kitchen", "stopped")];
+  const group = {
+    ...study,
+    zone_id: "new",
+    display_name: "Study + 1",
+    outputs: [...study.outputs!, ...kitchen.outputs!],
+  };
+  assert.equal(findZone([group], savedZone(study)), group);
+  assert.equal(findZone([kitchen, study], savedZone(group)), study);
+  const renamed = { ...study, display_name: "Office" };
+  assert.equal(findZone([kitchen, renamed], savedZone(study)), renamed);
+  // Two zones may have the same name.
+  const twin = { ...kitchen, display_name: "Study" };
+  assert.equal(findZone([twin, study], savedZone(study)), study);
 });
 
 test("drops the repeated work name from classical titles", () => {
@@ -99,10 +156,15 @@ test("keeps the movement visible in the menu bar", () => {
 });
 
 test("explains an empty card", () => {
-  const zones = [zone("Desk", "stopped")];
-  assert.equal(emptyState(undefined).title, "Not connected to Roon");
-  assert.equal(emptyState(zones, "desk").title, "Nothing playing");
-  assert.deepEqual(emptyState(zones, "Dekk"), { title: 'Zone "Dekk" not found', subtitle: "Available: Desk" });
+  const zones = [zone("Desk", "stopped"), zone("Living", "stopped")];
+  assert.equal(emptyState(undefined, undefined).title, "Not connected to Roon");
+  assert.deepEqual(emptyState(zones, zones[0], savedZone(zones[0])), { title: "Nothing playing", subtitle: "Desk" });
+  assert.deepEqual(emptyState(zones, undefined), { title: "Nothing playing", subtitle: noZone(zones) });
+  assert.deepEqual(emptyState(zones, undefined, { name: "Dekk" }), {
+    title: 'Zone "Dekk" not found',
+    subtitle: "Available: Desk, Living",
+  });
+  assert.equal(noZone([]), "Roon has no zones right now");
 });
 
 test("keeps the last track for five minutes", () => {
@@ -113,9 +175,11 @@ test("keeps the last track for five minutes", () => {
 
 test("starts music only in a zone that is not a guess", () => {
   const idle = [zone("Desk", "stopped"), zone("Living", "stopped")];
-  assert.equal(targetZone(idle), undefined);
-  assert.equal(targetZone([idle[0]])?.zone_id, "Desk");
-  assert.equal(targetZone([idle[0]], "Kitchen"), undefined);
+  assert.equal(pickZone(idle), undefined);
+  assert.equal(pickZone([idle[0]])?.zone_id, "Desk");
+  assert.equal(pickZone([idle[0]], { name: "Kitchen" }), undefined);
+  assert.equal(pickZone([idle[0], zone("Living", "paused", "a")])?.zone_id, "Living");
+  assert.equal(pickZone([zone("Desk", "paused", "a"), zone("Living", "paused", "b")]), undefined);
 });
 
 test("applies queue changes in order", () => {
@@ -186,7 +250,7 @@ test("does not pass the next work off as the next movement", () => {
 
 test("accepts only volume levels the output supports", () => {
   const output = (volume?: object) => ({ output_id: "1", display_name: "Amp", volume }) as never;
-  const db = { type: "db", min: -80, max: 0, hard_limit_max: -10 };
+  const db = { type: "db", min: -90, max: 0, hard_limit_min: -80, hard_limit_max: -10 };
   assert.equal(checkVolume(output(db), "-20"), -20);
   for (const input of ["-5", "-90", "", "loud"]) assert.throws(() => checkVolume(output(db), input), /-80 to -10/);
   assert.throws(() => checkVolume(output({ type: "incremental" }), "5"), /up and down/);

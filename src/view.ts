@@ -4,6 +4,8 @@ export type Volume = {
   min?: number;
   max?: number;
   value?: number;
+  // Set by the user in Roon, inside the range of the device.
+  hard_limit_min?: number;
   hard_limit_max?: number;
   is_muted?: boolean;
 };
@@ -57,13 +59,63 @@ export const isPlaying = (zone?: Zone) => zone?.state === "playing" || zone?.sta
 // Pausing is always tried, because Roon does not allow it for live radio but stops the station instead.
 export const canPlay = (zone: Zone) => isPlaying(zone) || zone.is_play_allowed !== false;
 
-// A named zone is never swapped for another one, so controls cannot land in the wrong room. Without a name, and with
-// nothing playing, the recent zone stays, so that music which has just been paused can be resumed.
-export function pickZone(zones: Zone[], preferred?: string, recent?: string): Zone | undefined {
-  const name = preferred?.trim().toLowerCase();
-  if (name) return zones.find((zone) => zone.display_name.toLowerCase() === name);
-  const active = zones.filter((zone) => zone.now_playing);
-  return active.find(isPlaying) ?? active.find((zone) => zone.display_name === recent) ?? active[0];
+// A zone as it is saved. Grouping outputs gives the zone another id and another name, such as "Study + 1", so it is
+// found again by its first output. The name is for messages, and for outputs that Roon has given a new id.
+export type SavedZone = { name: string; output?: string };
+export const savedZone = ({ display_name: name, outputs }: Zone): SavedZone => ({
+  name,
+  output: outputs?.[0]?.output_id,
+});
+
+// The zone used last, when it was last in use, and the zones that played at the time.
+export type RecentZone = SavedZone & { at?: number; playing?: string[] };
+const playingIds = (zones: Zone[]) => zones.filter(isPlaying).map(({ zone_id }) => zone_id);
+export const recentZone = (zone: Zone, zones: Zone[]): RecentZone => ({
+  ...savedZone(zone),
+  at: Date.now(),
+  playing: playingIds(zones),
+});
+
+// Keeps that true while the zones change. A zone is in use as long as it plays. After that, another zone that stops is
+// taken off the list, so that it counts as new music when it starts again.
+export function followRecent(recent: RecentZone, zones: Zone[], now = Date.now()): RecentZone {
+  const zone = findZone(zones, recent);
+  if (!zone) return recent;
+  const before = recent.playing ?? [];
+  const ids = playingIds(zones);
+  const playing = isPlaying(zone) ? ids : before.filter((id) => ids.includes(id));
+  if (playing.join() === before.join()) return recent;
+  return { ...recent, playing, at: isPlaying(zone) || before.includes(zone.zone_id) ? now : recent.at };
+}
+
+const plainName = (name: string) => name.trim().toLowerCase();
+export const findZone = (zones: Zone[], saved?: SavedZone) =>
+  saved &&
+  (zones.find(({ outputs }) => outputs?.some((output) => output.output_id === saved.output)) ??
+    zones.find((zone) => plainName(zone.display_name) === plainName(saved.name)));
+
+// How long music in another room that played already does not take over from the zone used last.
+const HOLD_MS = 60 * 60_000;
+export const isHeld = (recent?: RecentZone, now = Date.now()) => now - (recent?.at ?? 0) < HOLD_MS;
+
+// Music in the wrong room is worse than no music. A chosen zone is never swapped for another one. Without a choice, the
+// zone used last stays the current one while it plays, and also after a pause, until music starts somewhere else. It
+// stays when its queue has ended. If it is gone, no other zone takes its place until one plays.
+export function pickZone(zones: Zone[], chosen?: SavedZone, recent?: RecentZone, now = Date.now()): Zone | undefined {
+  if (chosen) return findZone(zones, chosen);
+  const last = findZone(zones, recent);
+  if (last && isPlaying(last)) return last;
+  const others = (last && isHeld(recent, now) && recent?.playing) || [];
+  const playing = zones.find((zone) => isPlaying(zone) && !others.includes(zone.zone_id));
+  if (playing || recent) return playing ?? last;
+  const candidates = zones.length === 1 ? zones : zones.filter((zone) => zone.now_playing);
+  return candidates.length === 1 ? candidates[0] : undefined;
+}
+
+// Why there is no zone to control.
+export function noZone(zones: Zone[], chosen?: SavedZone): string {
+  if (chosen) return `Zone "${chosen.name}" not found`;
+  return zones.length ? "Choose a zone with Select Zone first" : "Roon has no zones right now";
 }
 
 // Classical titles often read "Work: Composer: Work: Movement", which pushes the movement off the card.
@@ -120,17 +172,16 @@ export function menuTitle(title: string, max = 40): string {
   return `${cut(work, max - end.length - 2)}: ${end}`;
 }
 
-export function emptyState(zones: Zone[] | undefined, preferred?: string): { title: string; subtitle?: string } {
+export function emptyState(
+  zones: Zone[] | undefined,
+  zone: Zone | undefined,
+  chosen?: SavedZone,
+): { title: string; subtitle?: string } {
   if (!zones) return { title: "Not connected to Roon", subtitle: "Press Enter to connect" };
-  const name = preferred?.trim();
-  if (name && !pickZone(zones, name)) {
-    const names = zones.map((zone) => zone.display_name).join(", ");
-    return {
-      title: `Zone "${name}" not found`,
-      subtitle: names ? `Available: ${names}` : "Roon has no zones right now",
-    };
-  }
-  return { title: "Nothing playing", subtitle: name };
+  if (zone) return { title: "Nothing playing", subtitle: chosen && zone.display_name };
+  if (!chosen) return { title: "Nothing playing", subtitle: noZone(zones) };
+  const names = zones.map(({ display_name }) => display_name).join(", ");
+  return { title: noZone(zones, chosen), subtitle: names ? `Available: ${names}` : noZone(zones) };
 }
 
 export type LastSeen = { zones: Zone[]; at: number };
@@ -139,10 +190,6 @@ const KEEP_MS = 5 * 60_000;
 
 // How much longer the last known track may stand in for a lost connection.
 export const remaining = (last: LastSeen | undefined, now: number) => (last ? Math.max(0, last.at + KEEP_MS - now) : 0);
-
-// Where to start new music. With several idle zones there is no safe guess.
-export const targetZone = (zones: Zone[], preferred?: string, recent?: string) =>
-  pickZone(zones, preferred, recent) ?? (!preferred?.trim() && zones.length === 1 ? zones[0] : undefined);
 
 export const REPEAT_LABELS = { disabled: "Off", loop: "Queue", loop_one: "Track" };
 const REPEAT = ["disabled", "loop", "loop_one"] as const;
@@ -155,9 +202,10 @@ export function checkVolume(output: Output, input: string): number {
   if (volume.type === "incremental" || volume.min === undefined || volume.max === undefined) {
     throw new Error(`${name} only supports volume up and down`);
   }
+  const min = Math.max(volume.min, volume.hard_limit_min ?? volume.min);
   const max = Math.min(volume.max, volume.hard_limit_max ?? volume.max);
   const value = input.trim() === "" ? NaN : Number(input);
-  if (!(value >= volume.min && value <= max)) throw new Error(`${name} takes a level from ${volume.min} to ${max}`);
+  if (!(value >= min && value <= max)) throw new Error(`${name} takes a level from ${min} to ${max}`);
   return value;
 }
 

@@ -24,7 +24,7 @@ const MAX_NEXT = 3;
 const NEXT_WIDTH = 32;
 
 export default function NowPlaying() {
-  const { roon, zone, isConnected, isLoading, empty } = useRoon();
+  const { roon, zone, control, isConnected, isLoading, empty } = useRoon();
   const { queue } = useQueue({ roon, zone, isConnected });
   const playing = zone?.now_playing;
   const isPlaying = isZonePlaying(zone);
@@ -38,6 +38,7 @@ export default function NowPlaying() {
   }, [isPlaying, isConnected]);
 
   if (!zone || !playing) {
+    const search = <Action title="Search Roon" icon={Icon.MagnifyingGlass} onAction={() => open("search")} />;
     return (
       <Detail
         isLoading={isLoading}
@@ -45,7 +46,11 @@ export default function NowPlaying() {
         actions={
           <ActionPanel>
             {isConnected ? (
-              <Action title="Search Roon" icon={Icon.MagnifyingGlass} onAction={() => open("search")} />
+              <>
+                {zone ? search : null}
+                <Action title="Select Zone" icon={Icon.Speaker} onAction={() => open("select-zone")} />
+                {zone ? null : search}
+              </>
             ) : (
               <Action title="Connect to Roon" icon={Icon.Link} onAction={connect} />
             )}
@@ -127,14 +132,14 @@ export default function NowPlaying() {
                 <Action
                   title={isPlaying ? "Pause" : "Play"}
                   icon={isPlaying ? Icon.Pause : Icon.Play}
-                  onAction={run(() => roon.control(zone, "playpause"))}
+                  onAction={run(() => control("playpause"))}
                 />
                 {zone.is_next_allowed === false ? null : (
                   <Action
                     title="Next Track"
                     icon={Icon.Forward}
                     shortcut={{ modifiers: ["opt"], key: "arrowRight" }}
-                    onAction={run(() => roon.control(zone, "next"))}
+                    onAction={run(() => control("next"))}
                   />
                 )}
                 {zone.is_previous_allowed === false ? null : (
@@ -142,7 +147,7 @@ export default function NowPlaying() {
                     title="Previous Track"
                     icon={Icon.Rewind}
                     shortcut={{ modifiers: ["opt"], key: "arrowLeft" }}
-                    onAction={run(() => roon.control(zone, "previous"))}
+                    onAction={run(() => control("previous"))}
                   />
                 )}
                 {zone.is_seek_allowed ? (
