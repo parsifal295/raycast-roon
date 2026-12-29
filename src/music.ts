@@ -99,7 +99,8 @@ async function find(api: BrowseApi, { kind, title, subtitle, image, search: text
   for (const open of places) {
     const place = await open();
     const same = place.items.filter(isSame);
-    const items = image ? same.filter((item) => item.image_key === image) : same;
+    // One without a cover is not the one with a cover either. Only playlists and stations are listed without one.
+    const items = image || GROUPS[kind] ? same.filter((item) => (item.image_key || undefined) === image) : same;
     if (items.length) {
       // Without a cover, as playlists and stations are listed, two can hold different music and still look the same.
       const count = items[0].image_key ? new Set(items.map(look)).size : items.length;

@@ -132,11 +132,16 @@ test("plays nothing when only another cover is there, because it can be another 
 });
 
 test("does not choose between recordings without a cover to go by", async () => {
-  const twins = fakeRoon({ albums: [blue("a"), blue("b")] });
+  const twins = fakeRoon({ albums: [blue(), blue()] });
   assert.match(await said(play(twins.api, living, link)), /2 albums match/);
   const alike = fakeRoon({ albums: [blue("a"), blue("a")] });
-  assert.equal(await play(alike.api, living, link), "Playing Kind of Blue (first of 2 alike)");
+  assert.equal(await play(alike.api, living, { ...link, image: "a" }), "Playing Kind of Blue (first of 2 alike)");
   assert.deepEqual(alike.asked, ["albums"]);
+  // The one with a cover is another one, also when only that is in the library.
+  const bare = fakeRoon({ albums: [blue("a")] }, { "Kind of Blue Miles Davis": { Albums: [blue("a"), blue()] } });
+  await play(bare.api, living, link);
+  assert.deepEqual(bare.played, ["Kind of Blue/ in living"]);
+  assert.match(await said(play(fakeRoon({ albums: [blue("a")] }).api, living, link)), /has another cover now/);
   // Without the artist it could be anybody's.
   const single = fakeRoon({ albums: [blue("a")] });
   assert.match(await said(play(single.api, living, { kind: "album", title: "Kind of Blue" })), /was not found/);
@@ -146,7 +151,7 @@ test("does not choose between recordings without a cover to go by", async () => 
 test("ignores accents, and plays nothing similar", async () => {
   const fischer = row("Symphony No. 5", "Iván Fischer, Budapest", "s");
   const { api, asked, played } = fakeRoon({}, { "Symphony No. 5": { Albums: [fischer] } });
-  const music: Music = { kind: "album", title: "Symphony No. 5" };
+  const music: Music = { kind: "album", title: "Symphony No. 5", image: "s" };
   assert.equal(await play(api, living, { ...music, subtitle: "Ivan Fischer, Budapest" }), "Playing Symphony No. 5");
   assert.deepEqual(asked, ["albums", "Symphony No. 5 Ivan Fischer", "Symphony No. 5"]);
   assert.match(await said(play(api, living, { ...music, subtitle: "Simon Rattle" })), /was not found/);

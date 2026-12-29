@@ -41,6 +41,7 @@ async function bundleTools() {
   writeFileSync(
     entry,
     `${names.map((name) => `export * as ${name.replace("-", "_")} from ${JSON.stringify(resolve(`src/tools/${name}.ts`))};`).join("\n")}
+     export * as choices from ${JSON.stringify(resolve("src/choices.ts"))};
      export { saved } from "@raycast/api";
      export { connection } from ${JSON.stringify(connection)};`,
   );
@@ -286,17 +287,20 @@ test("offers what fits on cards, each with a link that plays exactly that one", 
   );
   const chosen = links.map(({ query }) => JSON.parse(saved.get("choices"))[JSON.parse(query.context).choice]);
   const same = { kind: "album", title: "Kind of Blue", subtitle: "Miles Davis", search: "Kind of Blue" };
-  const zone = { name: "Study", output: "o-Study" };
+  const where = { zone: { name: "Study", output: "o-Study" }, outputs: ["o-Study"] };
   assert.deepEqual(chosen, [
-    { ...same, image: "b", zone },
-    { ...same, image: "a", zone },
+    { ...same, image: "b", ...where },
+    { ...same, image: "a", ...where },
   ]);
 
   // More than fit side by side.
   const all = await call("offer-music", { kind: "album", ids, zone: "Study" });
   assert.equal(all.choices.length, 3);
   assert.match(all.card, /\*\*3\. Live &#124; &#42;Best&#42;\*\*/);
-  assert.match(all.notes[2], /^1 more fit, .* offer-music with only the ids after these\.$/);
+  // The note must not lead to a single one, which is refused as no choice.
+  const [, more1, more2] = all.notes[2].match(/^1 more fit, .* call offer-music with (\w{6}) and (\w{6})\.$/);
+  assert.deepEqual([more1, more2], [ids[2], ids[3]]);
+  assert.equal((await call("offer-music", { kind: "album", ids: [more1, more2], zone: "Study" })).choices.length, 2);
   assert.equal(linksOf(all.card).length, 3, "Search Roon would play in another room");
   const here = linksOf((await call("offer-music", { kind: "album", ids, zone: "Kitchen" })).card);
   assert.deepEqual(here.at(-1), {
@@ -304,7 +308,19 @@ test("offers what fits on cards, each with a link that plays exactly that one", 
     command: "search",
     query: { fallbackText: "Kind of Blue" },
   });
+  await find("Kind (of");
+  const odd = linksOf((await call("offer-music", { kind: "album", ids, zone: "Kitchen" })).card).at(-1);
+  assert.deepEqual(odd?.query, { fallbackText: "Kind (of" });
   assert.deepEqual(done, []);
+});
+
+test("keeps the newest choices, whatever their ids look like", async () => {
+  const links = Array.from({ length: 400 }, (_, index) => ({ kind: "album", title: `${index}` }));
+  for (const link of links) {
+    const before = Object.values(JSON.parse(saved.get("choices") ?? "{}"));
+    await modules.choices.saveChoices([link]);
+    assert.deepEqual(Object.values(JSON.parse(saved.get("choices"))), [...before, link].slice(-60));
+  }
 });
 
 test("offers playlists without covers, and nothing that was not found", async () => {
@@ -320,7 +336,7 @@ test("offers playlists without covers, and nothing that was not found", async ()
   const offer = (ids: string[], zone = "Study") => said(call("offer-music", { kind: "playlist", ids, zone }));
   assert.match(
     await offer([jazz.id]),
-    /^Nothing was shown, because one result is no choice\. Play it with play-music\.$/,
+    /^Nothing was shown, because one result is no choice\. Play it with play-music, unless the user only wants/,
   );
   assert.match(
     await offer([jazz.id, "1"]),
@@ -427,7 +443,7 @@ test("says in the result when to ask the user", async () => {
   assert.ok(await offers("mahler 2"));
   // Whoever has named a performer is not asked again, unless there is nothing by that one.
   const named = await notes("Mahler 2 BERNSTEIN");
-  assert.match(named, /^"BERNSTEIN" is in the artists of dd9251\. .* play dd9251 and do not ask which recording\.$/);
+  assert.match(named, /^Only dd9251 shows "BERNSTEIN"\. .* play dd9251 and do not ask which recording\.$/);
   assert.match(
     await notes("Mahler 2 Celibidache"),
     /^None of these shows "Celibidache"\. .* play and offer none of them, but say/,
@@ -437,7 +453,7 @@ test("says in the result when to ask the user", async () => {
     row(resurrection, "Leonard Bernstein, London Symphony Orchestra", "1974"),
     mahler[1],
   ]);
-  assert.match(await notes("Mahler Bernstein"), /artists of \w{6} and \w{6}\. .* only these can fit\.$/);
+  assert.match(await notes("Mahler Bernstein"), /^Only \w{6} and \w{6} show "Bernstein"\. .* nothing else can fit\.$/);
   assert.ok(await offers("Mahler Bernstein"));
   connect(quiet, [], [row("Jazz", "97 Tracks"), row("Jazz Piano", "9 Tracks")]);
   assert.match(await notes("jazz", "playlist"), /^27438d has exactly this name\. .* play that one and do not ask\.$/);
@@ -458,6 +474,137 @@ test("says in the result when to ask the user", async () => {
     Array.from({ length: 40 }, (_, index) => row(`Album ${index}`, "Ada Berg", `${index}`)),
   );
   assert.match(await notes(), /^These are the first 15 of 40\. /);
+});
+
+test("tells the AI to play without asking only what shows every word", async () => {
+  const [bernstein, rattle] = ["Leonard Bernstein", "Gustav Mahler, Simon Rattle"];
+  const second = "Mahler: Symphony No. 2";
+  type Case = [query: string, albums: [string, string][], note: RegExp | undefined, isOffered: boolean];
+  const cases: Case[] = [
+    // The composer is no performer because one album lists him as an artist.
+    [
+      "Mahler 2",
+      [
+        [second, bernstein],
+        [second, "Claudio Abbado"],
+        ["Symphony No. 2", rattle],
+      ],
+      undefined,
+      true,
+    ],
+    [
+      "Mahler 2 Bernstein",
+      [
+        [second, bernstein],
+        ["Symphony No. 5", `Gustav Mahler, ${bernstein}`],
+        [second, "Claudio Abbado"],
+      ],
+      /^Only \w{6} and \w{6} show "Mahler" and "Bernstein"\. .* nothing else can fit\.$/,
+      true,
+    ],
+    // Another work, though it is the only one with this performer.
+    [
+      "Mahler 2 Bernstein",
+      [
+        ["Mahler: Symphony No. 25", bernstein],
+        [second, "Claudio Abbado"],
+      ],
+      /^Only \w{6} shows "Bernstein"\. .* nothing else can fit\.\nNone of those shows "2", so it may be another work/,
+      true,
+    ],
+    [
+      "Violin Concerto Heifetz Toscanini",
+      [
+        ["Violin Concerto", "Jascha Heifetz, Charles Munch"],
+        ["Violin Concerto", "Itzhak Perlman"],
+      ],
+      /^Only \w{6} shows "Heifetz"\. .*\nNone of those shows "Toscanini", so/,
+      true,
+    ],
+    [
+      "Violin Concerto Heifetz Perlman",
+      [
+        ["Violin Concerto", "Jascha Heifetz"],
+        ["Violin Concerto", "Itzhak Perlman"],
+      ],
+      /^None of these shows "Heifetz" and "Perlman" together\. .* play and offer none of them/,
+      true,
+    ],
+    [
+      "The Köln Concert Keith Jarrett",
+      [
+        ["Köln Concert", "Keith Jarrett"],
+        ["Still Live", "Keith Jarrett, The Standards Trio"],
+      ],
+      undefined,
+      true,
+    ],
+    [
+      "Winter 태연",
+      [
+        ["Winter", "태연"],
+        ["Winter", "Ada Berg"],
+      ],
+      /^Only \w{6} shows "태연"\. .* do not ask/,
+      false,
+    ],
+  ];
+  for (const [query, albums, note, isOffered] of cases) {
+    connect(
+      quiet,
+      albums.map(([title, artists], index) => row(title, artists, `${index}`)),
+    );
+    const notes: string[] = (await find(query)).notes.slice(0, -1);
+    const isOffer = (text: string) => text.includes("call offer-music");
+    assert.equal(notes.some(isOffer), isOffered, query);
+    const others = notes.filter((text) => !isOffer(text)).join("\n");
+    if (note) assert.match(others, note);
+    else assert.equal(others, "", query);
+  }
+
+  // Recordings that read the same are no reason to offer them if they cannot fit.
+  const abbado = ["a", "b"].map((image) => row(second, "Claudio Abbado", image));
+  connect(quiet, [row(second, bernstein, "c"), ...abbado]);
+  for (const query of ["Mahler 2 Bernstein", "Mahler 2 Celibidache"]) {
+    assert.doesNotMatch((await find(query)).notes.join("\n"), /read the same/);
+  }
+  assert.match((await find("Mahler 2 Abbado")).notes.join("\n"), /read the same/);
+});
+
+test("finds what fits also when it is far down", async () => {
+  const many = Array.from({ length: 20 }, (_, index) => row(`Mahler ${index}`, "Ada Berg", `${index}`));
+  connect(quiet, [row("Mahler 1", "Leonard Bernstein", "x"), ...many, row("Mahler 2", "Leonard Bernstein", "y")]);
+  const { results, notes } = await find("Mahler Bernstein");
+  assert.deepEqual(
+    results.slice(0, 2).map(({ title }: { title: string }) => title),
+    ["Mahler 1", "Mahler 2"],
+  );
+  assert.equal(results.length, 15);
+  assert.match(notes[1], /^Only \w{6} and \w{6} show "Bernstein"\./);
+
+  const lists = Array.from({ length: 18 }, (_, index) => row(`A Jazz ${index}`, "9 Tracks"));
+  connect(quiet, [], [...lists, row("Jazz", "97 Tracks")]);
+  const found = await find("jazz", "playlist");
+  assert.equal(found.results[0].title, "Jazz");
+  assert.match(found.notes[1], /^\w{6} has exactly this name\./);
+});
+
+test("offers nothing that could not be played or could be another work", async () => {
+  connect(quiet, [], [row("Jazz", "97 Tracks"), row("Jazz", "9 Tracks"), row("Jazz Piano", "9 Tracks")]);
+  const { notes } = await find("jazz", "playlist");
+  assert.equal(notes.length, 2);
+  assert.match(notes[0], /^Several playlists are called "Jazz", .* Play and offer none of those, .* names in Roon\.$/);
+
+  const adagio = row("II. Adagio", "Ada Berg", "box");
+  connect(quiet, [], [], [adagio, adagio, row("II. Adagio (Live)", "Ada Berg", "live")]);
+  const tracks = await find("adagio berg", "track");
+  assert.equal(tracks.notes.length, 2);
+  assert.match(tracks.notes[0], /^Several tracks look like "II\. Adagio", .* offer the album instead\.$/);
+  const ids = tracks.results.map(({ id }: { id: string }) => id);
+  assert.match(
+    await said(call("offer-music", { kind: "track", ids, zone: "Study" })),
+    /^Nothing was shown, because several tracks look like "II\. Adagio"\. Find the album that the user means/,
+  );
 });
 
 test("does nothing in a room that is in doubt", async () => {

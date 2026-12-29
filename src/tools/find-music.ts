@@ -25,9 +25,12 @@ export default async function findMusic({ kind, query }: Input) {
   return advised(() =>
     withRoonForAI(async (roon) => {
       const all = await listMusic(roon, kind, query);
+      const told = kind === "album" || kind === "track" ? byArtist(query, all) : byName(query, all);
+      // What fits can be far down in what Roon has found.
+      const sorted = [...told.fitting, ...all.filter((item) => !told.fitting.includes(item))];
       // With all that read the same as one of these, because the user can ask for the other one.
-      const first = new Set(all.slice(0, MOST).map(itemId));
-      const shown = all.filter((item) => first.has(itemId(item)));
+      const first = new Set(sorted.slice(0, MOST).map(itemId));
+      const shown = sorted.filter((item) => first.has(itemId(item)));
       const covered = shown.map((item) => ({
         ...item,
         id: idOf(item),
@@ -40,26 +43,36 @@ export default async function findMusic({ kind, query }: Input) {
       if (all.length) await saveShown(kind, covered);
       const results: Result[] = covered.map(({ id, title, subtitle }) => ({ id, title, subtitle }));
       const { zones, notes } = await describeZones(roon);
-      return { results, zones, notes: [...notesOn(kind, query, shown, all.length), ...notes] };
+      const found = all.length ? notesOn(kind, all, shown, told) : [nothing(kind, query)];
+      return { results, zones, notes: [...found, ...notes] };
     }),
   );
 }
 
-function notesOn(kind: Kind, query: string, shown: Choice[], total: number) {
-  if (!total) return [nothing(kind, query)];
+function notesOn(kind: Kind, all: Choice[], shown: Choice[], { fitting, only, notes: told }: Told) {
   const notes: string[] = [];
-  if (total > shown.length) notes.push(`These are the first ${shown.length} of ${total}. Add a word to see others.`);
-  const { only, note } = kind === "album" || kind === "track" ? byArtist(query, shown) : byName(query, shown);
-  if (note) notes.push(note);
+  if (all.length > shown.length) {
+    notes.push(`These are the first ${shown.length} of ${all.length}. Add a word to see others.`);
+  }
+  notes.push(...told);
+  // Roon shows nothing else of them, so neither could be played.
+  const isNamesake = ({ title }: Choice) => all.filter((other) => plain(other.title) === plain(title)).length > 1;
+  const namesakes = kind === "playlist" || kind === "station" ? shown.filter(isNamesake) : [];
+  const clear = shown.filter((item) => !item.entries && !namesakes.includes(item));
   // Models offer all of them when they read both.
-  if (shown.length > 1 && !only) {
+  if (clear.length > 1 && !only) {
     notes.push(
       'If more than one of these fits everything that the user named, call offer-music with the ids of all of those. Do not pick one yourself, and do not ask in words or with another tool, because only its cards show the covers. Only if the user said that any of them will do, as with "any recording", play the first that fits and offer nothing.',
     );
   }
-  if (shown.some(({ copy }) => copy)) {
+  if (!only && fitting.some(({ copy }) => copy)) {
     notes.push(
-      "Some of these read the same, but are different recordings or editions. Offer all of them, because the cards show their covers.",
+      "Some of these read the same, but are different recordings or editions. If they fit, offer all of those, because the cards show their covers.",
+    );
+  }
+  if (namesakes.length) {
+    notes.push(
+      `Several ${kind}s are called ${quoted([...new Set(namesakes.map(({ title }) => title))])}, and nothing tells them apart. Play and offer none of those, but say that the user has to change one of the names in Roon.`,
     );
   }
   const repeated = shown.find(({ entries }) => entries);
@@ -71,40 +84,66 @@ function notesOn(kind: Kind, query: string, shown: Choice[], total: number) {
   return notes;
 }
 
-// What the query tells, and the only result that fits it, if there is just one.
-type Told = { only?: Choice; note?: string };
+const quoted = (words: string[]) => inList(words.map((word) => `"${word}"`));
+const wordsOf = (text: string): string[] => text.normalize("NFC").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+const isNumber = (word: string) => /\d/.test(word);
+// Names in Korean, Chinese or Japanese can have two letters.
+const TELLING = /\p{L}{3}|[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{2}|\d/u;
+const SMALL = /^(the|and|for|with|von|der|die|das|und|les|des)$/i;
+// "2" is not in "No. 25".
+const has = (text = "", word: string) =>
+  isNumber(word) ? wordsOf(plain(text)).includes(plain(word)) : plain(text).includes(plain(word));
+const shows = ({ title, subtitle }: Choice, word: string) => has(title, word) || has(subtitle, word);
+
+// What the query tells: the results that can fit, and the only one if nothing else can and it shows every word.
+type Told = { fitting: Choice[]; only?: Choice; notes: string[] };
 
 // Models ask which performer is meant even when the user has named one.
-function byArtist(query: string, shown: Choice[]): Told {
-  const words = query.split(/\s+/).filter((word) => /\p{L}{3}/u.test(word));
-  const has = (text: string | undefined, word: string) => plain(text ?? "").includes(plain(word));
-  const names = words.filter((word) => shown.some(({ title, subtitle }) => !has(title, word) && has(subtitle, word)));
-  const unknown = words.filter((word) => !shown.some(({ title, subtitle }) => has(title, word) || has(subtitle, word)));
-  const fitting = shown.filter(({ subtitle }) => names.length && names.every((name) => has(subtitle, name)));
-  if (fitting.length === shown.length) return {};
-  if (fitting.length) {
-    const only = fitting.length === 1 ? fitting[0] : undefined;
-    const what = only ? `play ${idOf(only)} and do not ask which recording` : "only these can fit";
-    const ids = inList(fitting.map(idOf));
+function byArtist(query: string, all: Choice[]): Told {
+  const words = wordsOf(query).filter((word) => TELLING.test(word) && !SMALL.test(word));
+  const names = words.filter(
+    (word) => !isNumber(word) && all.some(({ title, subtitle }) => !has(title, word) && has(subtitle, word)),
+  );
+  // A composer can be in the title of one result and among the artists of another.
+  const fitting = names.length ? all.filter((item) => names.every((name) => shows(item, name))) : [];
+  if (!fitting.length) {
+    const unknown = words.filter((word) => !isNumber(word) && !all.some((item) => shows(item, word)));
+    if (!unknown.length && !names.length) return { fitting: all, notes: [] };
+    const missing = unknown.length ? quoted(unknown) : `${quoted(names)} together`;
     return {
-      only,
-      note: `"${names.join(" ")}" is in the artists of ${ids}. If the user named this performer, ${what}.`,
+      fitting,
+      notes: [
+        `None of these shows ${missing}. If that is the performer or the work that the user named, play and offer none of them, but say what there is instead and ask.`,
+      ],
     };
   }
-  if (!unknown.length) return {};
-  const missing = inList(unknown.map((word) => `"${word}"`));
-  return {
-    note: `None of these shows ${missing}. If that is the performer or the work that the user named, play and offer none of them, but say what there is instead and ask.`,
-  };
+  const missing = words.filter((word) => !fitting.some((item) => shows(item, word)));
+  const only = fitting.length === 1 && !missing.length && !fitting[0].entries ? fitting[0] : undefined;
+  const isPart = fitting.length < Math.min(all.length, MOST);
+  const notes: string[] = [];
+  if (isPart) {
+    const ids = inList(fitting.map(idOf));
+    const what = only ? `play ${ids} and do not ask which recording` : "nothing else can fit";
+    notes.push(
+      `Only ${ids} ${fitting.length > 1 ? "show" : "shows"} ${quoted(names)}. If the user named this performer, ${what}.`,
+    );
+  }
+  if (missing.length) {
+    notes.push(
+      `None of ${isPart ? "those" : "these"} shows ${quoted(missing)}, so it may be another work or recording. Play or offer it only if you are sure that it is what the user named, otherwise say what there is instead and ask.`,
+    );
+  }
+  return { fitting, only, notes };
 }
 
 // "Jazz" also finds "Jazz Piano", but whoever says the whole name of one means that one.
-function byName(query: string, shown: Choice[]): Told {
-  const [only, ...others] = shown.filter(({ title }) => plain(title) === plain(query.trim()));
-  if (!only || others.length || shown.length === 1) return {};
+function byName(query: string, all: Choice[]): Told {
+  const [only, ...others] = all.filter(({ title }) => plain(title) === plain(query.trim()));
+  if (!only || others.length || all.length === 1) return { fitting: all, notes: [] };
   return {
+    fitting: [only],
     only,
-    note: `${idOf(only)} has exactly this name. If the user said it like this, play that one and do not ask.`,
+    notes: [`${idOf(only)} has exactly this name. If the user said it like this, play that one and do not ask.`],
   };
 }
 

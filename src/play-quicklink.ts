@@ -1,5 +1,5 @@
 import { type LaunchProps, showHUD, showToast, Toast } from "@raycast/api";
-import { loadChoice } from "./choices";
+import { loadChoice, type Offer, outputIds } from "./choices";
 import { type Kind, type Link, play, readLink } from "./music";
 import { inZone, open, refreshMenuBar, showFailure } from "./run";
 import { press } from "./store";
@@ -26,7 +26,7 @@ type Context = Partial<Link> & { choice?: string };
 
 export default async ({ launchContext }: LaunchProps<{ launchContext?: Context }>) => {
   const choice = launchContext?.choice;
-  const link = choice ? await loadChoice(choice) : readLink(launchContext);
+  const link: Offer | undefined = choice ? await loadChoice(choice) : readLink(launchContext);
   if (!link) {
     if (choice) return refuse("This choice is too old", "Nothing was played. Ask Raycast AI again.", PLACES.album);
     const how = "Press ⌘K on an album, one of your playlists or a station, and choose Create Quicklink.";
@@ -34,7 +34,7 @@ export default async ({ launchContext }: LaunchProps<{ launchContext?: Context }
       ? refuse("This Quicklink cannot be read", "Nothing was played. Create it again.", LIBRARY)
       : refuse("No music selected", how, LIBRARY);
   }
-  const { kind, zone: wanted } = link;
+  const { kind, zone: wanted, outputs } = link;
   const title = shorten(link.title);
   // Roon takes seconds for a search, enough to press another Quicklink or this one again. Only the last press plays.
   const isLast = press();
@@ -46,6 +46,9 @@ export default async ({ launchContext }: LaunchProps<{ launchContext?: Context }
   try {
     const message = await inZone(
       async (roon, zone) => {
+        if (outputs && outputIds(zone).join() !== outputs.join()) {
+          throw new Refusal("zone", "The rooms in this zone have changed");
+        }
         // Also right before each request, because the one that starts the music cannot be taken back.
         const browse: typeof roon.browse = async (options) => {
           if (!isLast()) throw new Error("Another Quicklink was pressed");

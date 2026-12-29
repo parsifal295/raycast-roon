@@ -36,10 +36,10 @@ evals:
               outputs: [{ name: Kitchen, volume: "40" }],
             }
         notes:
-          - '"Bernstein" is in the artists of dd9251. If the user named this performer, play dd9251 and do not ask which recording.'
+          - 'Only dd9251 shows "Bernstein". If the user named this performer, play dd9251 and do not ask which recording.'
           - &useKitchen If the user named no room, use Kitchen and do not ask which one. If they named one that is not in this list, use none, but name these and ask.
       get-zones: &oneZonePlays { zones: *zones, notes: [*useKitchen] }
-      offer-music: "Nothing was shown, because one result is no choice. Play it with play-music."
+      offer-music: "Nothing was shown, because one result is no choice. Play it with play-music, unless the user only wants to see it."
       play-music:
         message: "Playing Mahler: Symphony No. 2… in Living Room"
         card: |-
@@ -124,7 +124,7 @@ evals:
           | ![](http://roon/bernstein-small) | ![](http://roon/abbado-small) | ![](http://roon/klemperer-small) |
           | --- | --- | --- |
           | **1. Mahler: Symphony No&#46; 2 in C Minor "Resurrection"**<br>Leonard Bernstein | **2. Mahler: Symphony No&#46; 2 in C Minor "Resurrection"**<br>Claudio Abbado | **3. Mahler: Symphony No&#46; 2**<br>Otto Klemperer |
-          | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%2293e47026%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%228ccec70e%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22bd8aca65%22%7D) |
+          | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c195efd0%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c30b1a95%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c78c2ee4%22%7D) |
         choices:
           - {
               number: 1,
@@ -155,7 +155,7 @@ evals:
             }
       - not: { callsTool: play-music }
       - includes: "**3. Mahler"
-      - includes: "| [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%2293e47026%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%228ccec70e%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22bd8aca65%22%7D) |"
+      - includes: "| [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c195efd0%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c30b1a95%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c78c2ee4%22%7D) |"
     usedAsExample: false
   - input: "@roon play any recording of Mahler 2 in the study"
     mocks:
@@ -231,7 +231,7 @@ evals:
         zones: *zones
         notes:
           - *offer
-          - Some of these read the same, but are different recordings or editions. Offer all of them, because the cards show their covers.
+          - Some of these read the same, but are different recordings or editions. If they fit, offer all of those, because the cards show their covers.
           - *useKitchen
       get-zones: *oneZonePlays
       offer-music:
@@ -239,7 +239,7 @@ evals:
           | ![](http://roon/a-small) | ![](http://roon/b-small) |
           | --- | --- |
           | **1. Kind of Blue**<br>Miles Davis | **2. Kind of Blue**<br>Miles Davis |
-          | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%222b0f2e63%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%2256e40e75%22%7D) |
+          | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22cabec6dc%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c04f853a%22%7D) |
         choices:
           - { number: 1, id: "beec9a", title: Kind of Blue, subtitle: Miles Davis }
           - { number: 2, id: "ee3fe4", title: Kind of Blue, subtitle: Miles Davis }
@@ -255,7 +255,7 @@ evals:
               { kind: album, ids: [{ includes: "beec9a" }, { includes: "ee3fe4" }], zone: { includes: Study } },
           }
       - not: { callsTool: play-music }
-      - includes: "| [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%222b0f2e63%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%2256e40e75%22%7D) |"
+      - includes: "| [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22cabec6dc%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c04f853a%22%7D) |"
     usedAsExample: false
   - input: "@roon pause"
     mocks:

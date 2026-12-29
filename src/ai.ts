@@ -13,7 +13,8 @@ export const inList = (names: string[]) => new Intl.ListFormat("en").format(name
 const NEXT: [RegExp, string][] = [
   [/^Not connected/, "Ask the user to check that the Roon Server is on, and to run Connect to Roon in Raycast."],
   [/ (playlist|station)s match/, "Only their names could tell them apart, so the user has to change one in Roon."],
-  [/no choice/, "Play it with play-music."],
+  [/no choice/, "Play it with play-music, unless the user only wants to see it."],
+  [/tracks look like/, "Find the album that the user means, and offer or play that instead."],
   [/^Nothing was (played|shown)|out of date/, "Call find-music again, and pass on exactly what it returns."],
   [
     /when Roon was last asked|^No zone was named/,

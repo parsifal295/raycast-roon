@@ -1,6 +1,6 @@
 import { createDeeplink } from "@raycast/utils";
-import { ABOUT, advised, knownZone, loadFound } from "../ai";
-import { saveChoices } from "../choices";
+import { ABOUT, advised, inList, knownZone, loadFound } from "../ai";
+import { outputIds, saveChoices } from "../choices";
 import type { Kind } from "../music";
 import { escapeMarkdown, savedZone } from "../view";
 import { isSilent } from "../volume";
@@ -27,11 +27,13 @@ export default async function offerMusic({ kind, ids, zone: name }: Input) {
       if (!item) throw new Error(`Nothing was shown. The id "${id}" is not what find-music has returned last.`);
       return item;
     });
+    const repeated = wanted.find(({ entries }) => entries);
+    if (repeated) throw new Error(`Nothing was shown, because several tracks look like "${repeated.title}".`);
     if (wanted.length < 2) throw new Error("Nothing was shown, because one result is no choice.");
 
     const shown = wanted.slice(0, MOST);
     const links = shown.map(({ title, subtitle, image, search }) => {
-      return { kind, title, subtitle, image, search, zone: savedZone(zone) };
+      return { kind, title, subtitle, image, search, zone: savedZone(zone), outputs: outputIds(zone) };
     });
     const plays = (await saveChoices(links)).map((choice) => {
       return `[Play](${createDeeplink({ command: "play-quicklink", context: { choice } })})`;
@@ -49,7 +51,9 @@ export default async function offerMusic({ kind, ids, zone: name }: Input) {
     const { search } = shown[0];
     // Search Roon plays in the current zone, so for another one the link would lead to the wrong room.
     if (rest && search && isCurrent) {
-      card.push("", `[Show all in Search Roon](${createDeeplink({ command: "search", fallbackText: search })})`);
+      const link = createDeeplink({ command: "search", fallbackText: search });
+      // A bracket in the search would end the link.
+      card.push("", `[Show all in Search Roon](${link.replaceAll("(", "%28").replaceAll(")", "%29")})`);
     }
     const room = `${zone.display_name}${isRecent && isSilent(zone) ? ", which is muted" : ""}`;
     const notes = [
@@ -57,8 +61,10 @@ export default async function offerMusic({ kind, ids, zone: name }: Input) {
       "When the user has chosen, play that one of choices with play-music.",
     ];
     if (rest) {
+      // A single one would be no choice, so the last of these comes along.
+      const next = wanted.slice(rest > 1 ? MOST : MOST - 1);
       notes.push(
-        `${rest} more fit, so say how many. If the user wants to see others, call offer-music with only the ids after these.`,
+        `${rest} more fit, so say how many. If the user wants to see more, call offer-music with ${inList(next.map(({ id }) => id))}.`,
       );
     }
     const choices = shown.map(({ id, title, subtitle }, index) => ({ number: index + 1, id, title, subtitle }));

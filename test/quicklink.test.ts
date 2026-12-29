@@ -260,7 +260,12 @@ test("says what it plays and where, or why it plays nothing", async () => {
   const failures: Failure[] = [
     [{ ...trio, title: "Solo" }, [], ['"Solo" was not found', again, "Search Roon"], ["search"]],
     [{ ...trio, image: "c" }, [], ['"Trio" has another cover now', again, "Search Roon"], ["search"]],
-    [{ ...trio, title: "Duo", image: undefined }, [], ['Several albums match "Duo"', again, "Search Roon"], ["search"]],
+    [
+      { ...trio, title: "Duo", image: undefined },
+      [row("Duo"), row("Duo")],
+      ['Several albums match "Duo"', again, "Search Roon"],
+      ["search"],
+    ],
     [{ ...trio, zone: { name: "Attic", output: "o" } }, [], ["Attic is not available", turnOn, undefined], []],
     [{ kind: "playlist", title: "Jaz" }, [jazz], ['"Jaz" was not found', again, "Play Playlist"], ["playlists"]],
     [
@@ -310,6 +315,11 @@ test("says what it plays and where, or why it plays nothing", async () => {
   const away = await offered({ ...trio, zone: { name: "Attic", output: "o" } });
   const on = "Nothing was played. Turn it on in Roon, or ask Raycast AI again.";
   assert.deepEqual(away.shown.at(-1), ["failure", "Attic is not available", on, undefined]);
+  // The answer named the rooms, and since then one has joined or left them.
+  const here = await offered({ ...trio, zone: living, outputs: ["o-Living Room"] });
+  assert.deepEqual(here.played, ["Trio/a in Living Room"]);
+  const split = await offered({ ...trio, zone: living, outputs: ["o-Kitchen", "o-Living Room"] });
+  assert.deepEqual([split.played, split.shown.at(-1)[1]], [[], "Living Room is not available"]);
 });
 
 test("plays only the last of several presses, and that once", { timeout: 10_000 }, async () => {
