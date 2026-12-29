@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-export type Hierarchy = "browse" | "search" | "playlists" | "internet_radio";
+export type Hierarchy = "browse" | "albums" | "search" | "playlists" | "internet_radio";
 
 export type BrowseItem = {
   title: string;
@@ -301,7 +301,7 @@ const TYPED: [RegExp, string][] = [
   [/œ/g, "oe"],
   [/þ/g, "th"],
 ];
-const plain = (text: string) =>
+export const plain = (text: string) =>
   TYPED.reduce((result, [letter, typed]) => result.replace(letter, typed), text.normalize("NFKD").toLowerCase());
 
 // Every word has to occur. Items where a word of the title starts with the text come first.

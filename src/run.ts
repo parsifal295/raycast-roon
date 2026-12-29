@@ -1,8 +1,18 @@
-import { environment, launchCommand, LaunchType, showHUD } from "@raycast/api";
+import { environment, launchCommand, LaunchType, showHUD, showToast, Toast } from "@raycast/api";
 import { showFailureToast } from "@raycast/utils";
 import { connectRoon, type Roon } from "./roon";
 import { loadRecent, loadZone, saveLast, saveRecent, saveZone, store, turn } from "./store";
-import { noZone, pickZone, recentZone, savedZone, type Zone } from "./view";
+import {
+  describeZone,
+  noZone,
+  pickZone,
+  recentZone,
+  Refusal,
+  savedZone,
+  type SavedZone,
+  type Zone,
+  type ZoneInWords,
+} from "./view";
 
 export async function withRoon<T>(task: (roon: Roon) => Promise<T>): Promise<T> {
   let disconnect: (() => void) | undefined;
@@ -35,23 +45,60 @@ export const refreshMenuBar = () =>
 // Raycast refuses to open a command that the user has turned off.
 export const open = (name: string) => launchCommand({ name, type: LaunchType.UserInitiated }).catch(showFailure);
 
+type ZoneTask = (roon: Roon, zone: Zone) => Promise<string>;
+
+// Runs a task in the zone that a Quicklink or the AI asks for and in no other, or else in the current one.
+export const inZone = (task: ZoneTask, wanted?: SavedZone) =>
+  withRoon(async (roon) => {
+    const { zones } = roon;
+    const [chosen, recent] = await Promise.all([loadZone(), loadRecent()]);
+    const zone = pickZone(zones, wanted ?? chosen, recent);
+    if (!zone && wanted) {
+      const names = zones.map(({ display_name }) => display_name).join(", ");
+      const others = names ? `Zones: ${names}` : noZone(zones);
+      throw new Refusal("zone", `${wanted.name} is not available. ${others}`);
+    }
+    if (!zone) throw new Error(noZone(zones, chosen));
+    if (wanted) {
+      const message = await task(roon, zone);
+      // Not before, because the next Pause would go to a zone where nothing was played.
+      await saveRecent(recentZone(zone, zones));
+      return message;
+    }
+    await saveRecent(recentZone(zone, zones));
+    // Earlier versions saved the name alone, which grouping changes.
+    if (chosen && !chosen.output) await saveZone(savedZone(zone));
+    return task(roon, zone);
+  });
+
 // Runs a command on the current zone and reports the result it returns.
-export async function runOnZone(task: (roon: Roon, zone: Zone) => Promise<string>) {
+export async function runOnZone(task: ZoneTask) {
   try {
-    const message = await withRoon(async (roon) => {
-      const [chosen, recent] = await Promise.all([loadZone(), loadRecent()]);
-      const zone = pickZone(roon.zones, chosen, recent);
-      if (!zone) throw new Error(noZone(roon.zones, chosen));
-      await saveRecent(recentZone(zone, roon.zones));
-      // Earlier versions saved the name alone, which grouping changes.
-      if (chosen && !chosen.output) await saveZone(savedZone(zone));
-      return task(roon, zone);
-    });
-    await showHUD(message);
+    await showHUD(await inZone(task));
     await refreshMenuBar();
   } catch (error) {
     await showFailure(error);
   }
+}
+
+const inWords = (error: unknown): never => {
+  throw new Error(explain(error), { cause: error });
+};
+
+// For the AI, which passes on what it gets, also an error.
+export const withRoonForAI = <T>(task: (roon: Roon) => Promise<T>) => withRoon(task).catch(inWords);
+
+// Without a name, the AI learns from the result which zone it was.
+export async function runForAI(task: ZoneTask, name?: string): Promise<string> {
+  const told: ZoneTask = async (roon, zone) => `${await task(roon, zone)} in ${zone.display_name}`;
+  const message = await inZone(told, name ? { name } : undefined).catch(inWords);
+  await refreshMenuBar();
+  return message;
+}
+
+export async function zonesForAI(zones: Zone[]): Promise<ZoneInWords[]> {
+  const current = pickZone(zones, ...(await Promise.all([loadZone(), loadRecent()])));
+  return zones.map((zone) => describeZone(zone, zone === current));
 }
 
 const EXPLANATIONS: Record<string, string> = {
@@ -70,6 +117,13 @@ export const showFailure = async (error: unknown): Promise<void> => {
   const message = explain(error);
   // The menu bar has no window that could show a toast.
   if (environment.entryPointMode === "menu-bar") return showHUD(message);
+  if (error instanceof Refusal) {
+    // Not a failure to report, which showFailureToast would offer.
+    const search = { title: "Search Roon", onAction: () => open("search") };
+    const primaryAction = error.reason === "zone" ? undefined : search;
+    await showToast({ style: Toast.Style.Failure, title: "Roon", message, primaryAction });
+    return;
+  }
   await showFailureToast(error, {
     title: "Roon",
     message,
