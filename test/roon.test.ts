@@ -435,6 +435,29 @@ test("filters by words, ignoring accents, with title starts first", () => {
   assert.equal(find(" ").length, 4);
 });
 
+test("finds titles by what a keyboard can type", () => {
+  const titles = [
+    "Mørk",
+    "Łukasz",
+    "Große Fuge",
+    "Ænima",
+    "Œuvres",
+    "Don’t Stop",
+    "“Heroes”",
+    "Yo‐Yo Ma",
+    "Işık",
+    "Þór",
+  ];
+  const typed = ["mork", "lukasz", "grosse", "aenima", "oeuvres", "don't", '"heroes"', "yo-yo", "isik", "thor"];
+  const items = titles.map((title) => ({ title }));
+  assert.deepEqual(
+    typed.map((text) => filterItems(items, text).map((item) => item.title)),
+    titles.map((title) => [title]),
+  );
+  // What is copied from the list has to match as well.
+  assert.deepEqual(filterItems(items, "Don’t")[0].title, "Don’t Stop");
+});
+
 test("mutes and unmutes a group by the outputs that can be muted", async () => {
   const on = { type: "number", value: 20, is_muted: false };
   const off = { ...on, is_muted: true };
@@ -553,6 +576,11 @@ test("never picks an unrelated item to play", () => {
   assert.equal(playAction([item("Shuffle", "action"), item("Play Now", "action")])?.title, "Play Now");
   assert.equal(playAction([item("Shuffle", "action"), item("Start Radio", "action")])?.title, "Shuffle");
   assert.equal(playAction([item("Some Song", "action_list"), item("Play That Song", "action_list")]), undefined);
+  // The first track of an artist or a search, not the entry that plays everything.
+  const song = { ...item("Play Dead", "action_list"), subtitle: "Björk" };
+  for (const wanted of [undefined, "Queue"])
+    assert.equal(playAction([song, item("Jóga", "action_list")], wanted), undefined);
+  assert.equal(playAction([item("Play Album", "action_list"), song], "Queue")?.title, "Play Album");
 });
 
 function bundleIcons() {
