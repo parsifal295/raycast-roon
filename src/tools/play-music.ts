@@ -1,5 +1,5 @@
 import type { Tool } from "@raycast/api";
-import { advised, inRoom, knownZone, loadShown, type Shown } from "../ai";
+import { ABOUT, advised, inRoom, knownZone, loadShown, type Shown } from "../ai";
 import { type Kind, play } from "../music";
 import { escapeMarkdown, type Zone } from "../view";
 import { isSilent } from "../volume";
@@ -16,9 +16,6 @@ type Input = {
   /** The exact name of a zone from find-music. The room that the user named can also be one of the outputs of a zone. If it is neither, ask instead of playing. If the user named no room, take the zone with isCurrent, unless a note says to ask. */
   zone: string;
 };
-
-// Below the title, where a subtitle would say nothing about what plays.
-const ABOUT: Partial<Record<Kind, string>> = { artist: "Shuffled", station: "Live Radio" };
 
 // Raycast can approve this tool without asking, and then the user sees no confirmation. So the answer shows what plays.
 // The chat centers a cover in its column and stretches the table to the full width. In the last column the space that is
@@ -48,10 +45,6 @@ export default async function playMusic({ zone, ...wanted }: Input) {
       "Begin the answer with the text of card exactly as it is, not in a code block. It shows the title, the artist and the zone, so do not repeat them. If there is nothing else to tell, add nothing.",
     ];
     if (isMuted) notes.push("This zone is muted, so tell the user that nothing is heard until it is unmuted.");
-    // Whoever asks for the other one knows about it already.
-    if (music.copy === 1) {
-      notes.push(`It is the first of ${music.alike} that read the same, so tell the user that there is another.`);
-    }
     return { message, card, notes };
   });
 }

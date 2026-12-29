@@ -32,6 +32,8 @@ export default async function findMusic({ kind, query }: Input) {
         ...item,
         id: idOf(item),
         cover: item.image && roon.imageUrl(item.image, 256),
+        // The chat shows a cover as large as its file.
+        thumbnail: item.image && roon.imageUrl(item.image, 96),
         alike: all.filter((other) => itemId(other) === itemId(item)).length,
       }));
       // A second search that finds nothing must not take away what the user may choose from.
@@ -47,10 +49,17 @@ function notesOn(kind: Kind, query: string, shown: Choice[], total: number) {
   if (!total) return [nothing(kind, query)];
   const notes: string[] = [];
   if (total > shown.length) notes.push(`These are the first ${shown.length} of ${total}. Add a word to see others.`);
-  if (kind === "album" || kind === "track") notes.push(...notesOnArtists(query, shown));
+  const { only, note } = kind === "album" || kind === "track" ? byArtist(query, shown) : byName(query, shown);
+  if (note) notes.push(note);
+  // Models offer all of them when they read both.
+  if (shown.length > 1 && !only) {
+    notes.push(
+      'If more than one of these fits everything that the user named, call offer-music with the ids of all of those. Do not pick one yourself, and do not ask in words or with another tool, because only its cards show the covers. Only if the user said that any of them will do, as with "any recording", play the first that fits and offer nothing.',
+    );
+  }
   if (shown.some(({ copy }) => copy)) {
     notes.push(
-      "Some of these read the same, and only their covers differ. Play the first of them, then tell the user that there is another.",
+      "Some of these read the same, but are different recordings or editions. Offer all of them, because the cards show their covers.",
     );
   }
   const repeated = shown.find(({ entries }) => entries);
@@ -62,32 +71,41 @@ function notesOn(kind: Kind, query: string, shown: Choice[], total: number) {
   return notes;
 }
 
-// Models ask which performer is meant even when the user has named one, so this works out what the query tells.
-function notesOnArtists(query: string, shown: Choice[]) {
+// What the query tells, and the only result that fits it, if there is just one.
+type Told = { only?: Choice; note?: string };
+
+// Models ask which performer is meant even when the user has named one.
+function byArtist(query: string, shown: Choice[]): Told {
   const words = query.split(/\s+/).filter((word) => /\p{L}{3}/u.test(word));
   const has = (text: string | undefined, word: string) => plain(text ?? "").includes(plain(word));
   const names = words.filter((word) => shown.some(({ title, subtitle }) => !has(title, word) && has(subtitle, word)));
   const unknown = words.filter((word) => !shown.some(({ title, subtitle }) => has(title, word) || has(subtitle, word)));
-  const isMixed = new Set(shown.map(({ subtitle }) => subtitle)).size > 1;
-  const notes: string[] = [];
   const fitting = shown.filter(({ subtitle }) => names.length && names.every((name) => has(subtitle, name)));
+  if (fitting.length === shown.length) return {};
   if (fitting.length) {
-    if (!isMixed) return notes;
-    const others = fitting.length > 1 ? " Name up to three others afterwards." : "";
-    notes.push(
-      `"${names.join(" ")}" is in the artists of ${fitting.length} of these. If the user named this performer, play ${idOf(fitting[0])} and do not ask which recording.${others}`,
-    );
-    return notes;
+    const only = fitting.length === 1 ? fitting[0] : undefined;
+    const what = only ? `play ${idOf(only)} and do not ask which recording` : "only these can fit";
+    const ids = inList(fitting.map(idOf));
+    return {
+      only,
+      note: `"${names.join(" ")}" is in the artists of ${ids}. If the user named this performer, ${what}.`,
+    };
   }
-  if (unknown.length) {
-    notes.push(
-      `None of these shows ${inList(unknown.map((word) => `"${word}"`))}. If that is the performer or the work that the user named, play none of them, but say what there is instead and ask.`,
-    );
-  }
-  if (isMixed) {
-    notes.push("These have different artists. If the user named no performer, list them with their artists and ask.");
-  }
-  return notes;
+  if (!unknown.length) return {};
+  const missing = inList(unknown.map((word) => `"${word}"`));
+  return {
+    note: `None of these shows ${missing}. If that is the performer or the work that the user named, play and offer none of them, but say what there is instead and ask.`,
+  };
+}
+
+// "Jazz" also finds "Jazz Piano", but whoever says the whole name of one means that one.
+function byName(query: string, shown: Choice[]): Told {
+  const [only, ...others] = shown.filter(({ title }) => plain(title) === plain(query.trim()));
+  if (!only || others.length || shown.length === 1) return {};
+  return {
+    only,
+    note: `${idOf(only)} has exactly this name. If the user said it like this, play that one and do not ask.`,
+  };
 }
 
 function nothing(kind: Kind, query: string) {

@@ -1,4 +1,5 @@
 import { type LaunchProps, showHUD, showToast, Toast } from "@raycast/api";
+import { loadChoice } from "./choices";
 import { type Kind, type Link, play, readLink } from "./music";
 import { inZone, open, refreshMenuBar, showFailure } from "./run";
 import { press } from "./store";
@@ -20,9 +21,14 @@ async function refuse(title: string, message: string, place?: Place) {
   await showToast({ style: Toast.Style.Failure, title, message, primaryAction });
 }
 
-export default async ({ launchContext }: LaunchProps<{ launchContext?: Partial<Link> }>) => {
-  const link = readLink(launchContext);
+// A card in an answer of Raycast AI hands over the id of a choice instead.
+type Context = Partial<Link> & { choice?: string };
+
+export default async ({ launchContext }: LaunchProps<{ launchContext?: Context }>) => {
+  const choice = launchContext?.choice;
+  const link = choice ? await loadChoice(choice) : readLink(launchContext);
   if (!link) {
+    if (choice) return refuse("This choice is too old", "Nothing was played. Ask Raycast AI again.", PLACES.album);
     const how = "Press ⌘K on an album, one of your playlists or a station, and choose Create Quicklink.";
     return Object.keys(launchContext ?? {}).length
       ? refuse("This Quicklink cannot be read", "Nothing was played. Create it again.", LIBRARY)
@@ -58,9 +64,10 @@ export default async ({ launchContext }: LaunchProps<{ launchContext?: Partial<L
     // The press after this one says what happens.
     if (!isLast()) return toast.hide();
     if (!(error instanceof Refusal)) return showFailure(error);
-    const again = "Nothing was played. Create the Quicklink again.";
+    const renew = choice ? "ask Raycast AI again" : "create the Quicklink again";
+    const again = `Nothing was played. ${renew[0].toUpperCase()}${renew.slice(1)}.`;
     if (error.reason === "zone") {
-      const how = "Nothing was played. Turn it on in Roon, or create the Quicklink again.";
+      const how = `Nothing was played. Turn it on in Roon, or ${renew}.`;
       await refuse(`${wanted?.name} is not available`, how);
     } else if (error.reason === "missing") {
       await refuse(`"${title}" was not found`, again, PLACES[kind]);

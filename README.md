@@ -51,7 +51,7 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 | Browse Library | Browse albums, artists, genres, composers and more |
 | Play Playlist | Play one of your playlists |
 | Play Live Radio | Play one of your stations |
-| Play Quicklink | Runs your [Quicklinks](#quicklinks) for albums, playlists and stations. Keep it turned on |
+| Play Quicklink | Runs your [Quicklinks](#quicklinks) for albums, playlists and stations, and `Play` in an answer of Raycast AI. Keep it turned on |
 | Show Queue | See up to 100 queued tracks and play from any of them |
 | Select Zone | Choose the zone to control, or move the music to another zone |
 | Menu Bar Player | Current track in the menu bar, with playback, volume, zone and the next 10 queued tracks in its menu. The title can be turned off in the settings |
@@ -106,11 +106,12 @@ Only this part needs a paid Raycast plan. Everything else works without one. Men
 ```
 
 - When music starts, the answer shows a card with the cover, the title, the artist and the zone.
+- If several recordings fit, nothing plays yet. The answer shows up to three of them side by side with their covers. Click `Play` below one, or type its number. If you do not mind which one, say "any recording".
 - With Raycast's setting `AI > Permissions` on `Auto`, music can start without a question. If you want to confirm first, choose `Ask`.
-- For the cover, the AI also gets its address in your network. The picture itself is not sent.
+- For the covers, the AI also gets their addresses in your network. The pictures themselves are not sent.
 - Only what was found in Roon is played, and only in the zone that is named. If that recording or zone is gone by then, nothing plays.
 - If the zone is muted, the answer says so.
-- The AI is told to ask when several performers fit, when nothing fits, or when it is not clear which room you mean.
+- The AI is told to ask when nothing fits, or when it is not clear which room you mean.
 - It cannot add to the queue, move music to another zone or change playlists.
 
 ## Widget
@@ -180,6 +181,7 @@ The authorization token is saved in Raycast's LocalStorage.
 | `src/music.ts` | Finds an album, playlist or station again and plays it, for Quicklinks and the AI |
 | `src/components/create-quicklink.tsx` | The action that creates a Quicklink |
 | `src/tools/`, `src/ai.ts` | Tools for Raycast AI, one file per tool, and what they share |
+| `src/choices.ts` | Remembers what the cards in an AI answer can play |
 | `ai.yaml` | Instructions and evals for Raycast AI |
 | `src/connect.tsx` | Command for the first authorization |
 | `src/use-roon.ts` | Connection state for the views and the widget |

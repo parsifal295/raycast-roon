@@ -290,6 +290,26 @@ test("says what it plays and where, or why it plays nothing", async () => {
     "Browse Library",
   ]);
   assert.deepEqual([unread.rest, unread.played], [[], []]);
+
+  // A card in the chat holds only an id of what it plays.
+  const offered = async (link: object, id = "7") => {
+    const played = setUp(zones, items);
+    kit.saved.set("choices", JSON.stringify({ 7: link }));
+    await command({ launchContext: { choice: id } });
+    return { played, shown: [...shown] };
+  };
+  const chosen = await offered({ ...trio, zone: living });
+  assert.deepEqual([chosen.played, chosen.shown.at(-1)], [["Trio/a in Living Room"], "Playing Trio in Living Room"]);
+  const ask = "Nothing was played. Ask Raycast AI again.";
+  for (const id of ["8", "toString", 7.5 as never]) {
+    const { played, shown } = await offered({ ...trio, zone: living }, id);
+    assert.deepEqual([played, shown], [[], [["failure", "This choice is too old", ask, "Search Roon"]]]);
+  }
+  const gone = await offered({ ...trio, image: "c", zone: living });
+  assert.deepEqual(gone.shown.at(-1), ["failure", '"Trio" has another cover now', ask, "Search Roon"]);
+  const away = await offered({ ...trio, zone: { name: "Attic", output: "o" } });
+  const on = "Nothing was played. Turn it on in Roon, or ask Raycast AI again.";
+  assert.deepEqual(away.shown.at(-1), ["failure", "Attic is not available", on, undefined]);
 });
 
 test("plays only the last of several presses, and that once", { timeout: 10_000 }, async () => {

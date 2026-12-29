@@ -4,8 +4,8 @@ import { itemId, plain } from "./browse";
 import type { Choice, Kind } from "./music";
 import type { Roon } from "./roon";
 import { explain, runForAI, zonesForAI } from "./run";
-import { loadLast } from "./store";
-import { findZone, isPlaying, type Zone } from "./view";
+import { loadLast, loadRecent, loadZone } from "./store";
+import { findZone, isPlaying, pickZone, type Zone } from "./view";
 
 export const inList = (names: string[]) => new Intl.ListFormat("en").format(names);
 
@@ -13,7 +13,8 @@ export const inList = (names: string[]) => new Intl.ListFormat("en").format(name
 const NEXT: [RegExp, string][] = [
   [/^Not connected/, "Ask the user to check that the Roon Server is on, and to run Connect to Roon in Raycast."],
   [/ (playlist|station)s match/, "Only their names could tell them apart, so the user has to change one in Roon."],
-  [/^Nothing was played|out of date/, "Call find-music again, and pass on exactly what it returns."],
+  [/no choice/, "Play it with play-music."],
+  [/^Nothing was (played|shown)|out of date/, "Call find-music again, and pass on exactly what it returns."],
   [
     /when Roon was last asked|^No zone was named/,
     "Nothing was done. Call get-zones, then try again with a name from it. If the room is still missing, ask.",
@@ -63,10 +64,13 @@ const RECENT_MS = 60_000;
 
 // For a card, which is there before anything connects. The last connection has saved the zones, and since then a room
 // may have been turned on or its volume changed.
-export async function knownZone(name = ""): Promise<{ zone: Zone; isRecent: boolean }> {
+export async function knownZone(name = ""): Promise<{ zone: Zone; isCurrent: boolean; isRecent: boolean }> {
   const { zones = [], at = 0 } = (await loadLast()) ?? {};
   const zone = findZone(zones, { name });
-  if (zone) return { zone, isRecent: Date.now() - at < RECENT_MS };
+  if (zone) {
+    const current = pickZone(zones, ...(await Promise.all([loadZone(), loadRecent()])));
+    return { zone, isCurrent: zone === current, isRecent: Date.now() - at < RECENT_MS };
+  }
   throw new Error(name ? `${name} was not there when Roon was last asked` : "No zone was named");
 }
 
@@ -84,13 +88,15 @@ export async function describeZones({ zones }: Roon) {
     notes.push("No zone is current. If the user named no room, ask which one before you change anything.");
   } else {
     // Models ask for the room even when only one is meant.
-    notes.push(`If the user named no room, use ${current.display_name} and do not ask which one.`);
+    notes.push(
+      `If the user named no room, use ${current.display_name} and do not ask which one. If they named one that is not in this list, use none, but name these and ask.`,
+    );
   }
   return { zones: described, notes };
 }
 
-// A result of find-music with what the AI does not get from it: the address of its cover, and how many read the same.
-export type Shown = Choice & { id: string; cover?: string; alike: number };
+// A result of find-music with what the AI does not get from it: the addresses of its cover, and how many read the same.
+export type Shown = Choice & { id: string; cover?: string; thumbnail?: string; alike: number };
 
 // Made from all that is known of a recording, so that it means the same one whatever is searched for in between.
 export const idOf = (item: Choice) =>
@@ -99,15 +105,20 @@ export const idOf = (item: Choice) =>
     .digest("hex")
     .slice(0, 6);
 
+// On a card, for what has a line below its title that says nothing about what plays.
+export const ABOUT: Partial<Record<Kind, string>> = { artist: "Shuffled", station: "Live Radio" };
+
 const key = (kind: Kind) => `found-${kind}`;
 export const saveShown = (kind: Kind, shown: Shown[]) => LocalStorage.setItem(key(kind), JSON.stringify(shown));
+// What find-music has returned last.
+export const loadFound = async (kind: Kind): Promise<Shown[]> =>
+  JSON.parse((await LocalStorage.getItem<string>(key(kind))) ?? "[]");
 
 export type Wanted = { kind: Kind; id: string; title: string; subtitle?: string };
 // Only what find-music has returned last, because a title that the AI has from elsewhere could be another recording. The
 // title and the artists have to fit the id, in case the AI has mixed up two results.
 export async function loadShown({ kind, id, title, subtitle }: Wanted): Promise<Shown> {
-  const shown: Shown[] = JSON.parse((await LocalStorage.getItem<string>(key(kind))) ?? "[]");
-  const found = shown.find(
+  const found = (await loadFound(kind)).find(
     (item) =>
       item.id === id &&
       plain(item.title) === plain(title) &&
