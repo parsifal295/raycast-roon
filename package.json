@@ -79,6 +79,13 @@
       "mode": "view"
     },
     {
+      "name": "play-quicklink",
+      "title": "Play Quicklink",
+      "subtitle": "Roon",
+      "description": "Run a saved Roon Quicklink. Create one via ⌘K in Search Roon or Browse Library. While this command is turned off, your Quicklinks do not work.",
+      "mode": "no-view"
+    },
+    {
       "name": "queue",
       "title": "Show Queue",
       "subtitle": "Roon",

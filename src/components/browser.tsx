@@ -14,24 +14,30 @@ import {
 } from "../browse";
 import { findCovers, type LibraryPictures, libraryPictures } from "../covers";
 import { ACTION_ICONS, iconFor, isService } from "../icons";
+import { linkable } from "../music";
 import type { Roon } from "../roon";
 import { explain, showFailure } from "../run";
 import { useRoon } from "../use-roon";
 import { noZone, type Zone } from "../view";
+import { CreateQuicklink } from "./create-quicklink";
 import { NotConnected } from "./not-connected";
 
 type Shared = {
   api: BrowseApi;
+  hierarchy: Hierarchy;
   session: BrowseSession;
   search: ReturnType<typeof searcher>;
   imageUrl: Roon["imageUrl"];
   library: () => Promise<LibraryPictures>;
   // Where music goes, or why it can go nowhere.
   target: () => Zone | string;
+  zones: () => Zone[];
+  // The text of the search that led to what is shown.
+  query?: string;
 };
 type Connected = { shared: Shared; isOffline: boolean; isConnected: boolean };
-// Search results come with the session they belong to.
-type Level = { list?: BrowseList; items: BrowseItem[]; session?: BrowseSession };
+// Search results come with the session and the text they belong to.
+type Level = { list?: BrowseList; items: BrowseItem[]; session?: BrowseSession; query?: string };
 
 // Roon's own names for what can be done with music besides playing it now.
 const MORE_ACTIONS: { name: string; title: string; done: string; key: Keyboard.KeyEquivalent }[] = [
@@ -48,6 +54,8 @@ export function Browser({ hierarchy, placeholder, initialText, empty }: BrowserP
   const target = useRef<Zone | string>("");
   // Kept while the connection is lost, so that playing something then reports that and not a missing zone.
   if (roon) target.current = zone ?? noZone(roon.zones, chosen);
+  const zones = useRef<Zone[]>([]);
+  if (roon) zones.current = roon.zones;
 
   const connected = useRef(false);
   connected.current ||= !!roon;
@@ -61,6 +69,7 @@ export function Browser({ hierarchy, placeholder, initialText, empty }: BrowserP
       const newSession = () => new BrowseSession(roon, hierarchy, zoneId);
       return {
         api: roon,
+        hierarchy,
         session: newSession(),
         search: searcher(newSession),
         imageUrl: roon.imageUrl,
@@ -71,6 +80,7 @@ export function Browser({ hierarchy, placeholder, initialText, empty }: BrowserP
             throw error;
           })),
         target: () => target.current,
+        zones: () => zones.current,
       };
     },
     // `roon` changes with every zone update, but its functions stay valid, so the browsing position is kept.
@@ -116,7 +126,7 @@ function Search({ initialText = "", ...props }: Omit<BrowserProps, "hierarchy"> 
       query={query}
       isTyping={text.trim() !== query}
       onQuery={setText}
-      load={async ({ search }, isStale) => (query ? search(query, isStale) : { items: [] })}
+      load={async ({ search }, isStale) => (query ? { ...(await search(query, isStale)), query } : { items: [] })}
     />
   );
 }
@@ -181,9 +191,9 @@ function LevelView(props: {
     };
   }, [shared, query, attempt]);
 
-  const { list, items, session } = level;
+  const { list, items, session, query: searched } = level;
   // What is on screen keeps working while the next search runs.
-  const own = useMemo(() => shared && session && { ...shared, session }, [shared, session]) ?? shared;
+  const own = useMemo(() => shared && session && { ...shared, session, query: searched }, [shared, session]) ?? shared;
   const [covers, setCovers] = useState(new Map<string, string>());
   const hasPlaylists = !inService && list?.title.toLowerCase() === "playlists";
   useEffect(() => {
@@ -308,7 +318,14 @@ function LevelView(props: {
         }
       />
     );
-    if (isAction) return playNow;
+    const { hierarchy, zones, query: search } = own!;
+    const music = linkable(item, list!, { hierarchy, inService, search });
+    const link = music ? (
+      <ActionPanel.Section key="link">
+        <CreateQuicklink music={music} zones={zones()} />
+      </ActionPanel.Section>
+    ) : null;
+    if (isAction) return [playNow, link];
     // Categories such as Albums have no picture and nothing to queue.
     const more =
       item.hint === "action_list" || item.image_key ? (
@@ -324,7 +341,7 @@ function LevelView(props: {
           ))}
         </ActionPanel.Section>
       ) : null;
-    return item.hint === "action_list" ? [playNow, open, more] : [open, playNow, more];
+    return item.hint === "action_list" ? [playNow, open, more, link] : [open, playNow, more, link];
   };
 
   // Search has its own command, so entries that ask for text are left out.
