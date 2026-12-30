@@ -159,6 +159,24 @@ test("ignores accents, and plays nothing similar", async () => {
   assert.equal(played.length, 1);
 });
 
+test("plays no playlist or station whose name only looks alike", async () => {
+  const lists = (...names: string[]) => ({
+    playlists: names.map((name) => row(name, "9 Tracks")),
+    internet_radio: names.map((name) => row(name, undefined, undefined, "action")),
+  });
+  for (const kind of ["playlist", "station"] as const) {
+    const music: Music = { kind, title: "Rosé" };
+    const gone = fakeRoon(lists("Rose", "ROSÉ"));
+    assert.match(await said(play(gone.api, living, music)), /"Rosé" was not found/);
+    assert.deepEqual(gone.played, []);
+    // The same letters, with the accent as a character of its own.
+    const both = fakeRoon(lists("Rose", "Rose\u0301"));
+    assert.equal(await play(both.api, living, music), "Playing Rosé");
+    assert.equal(both.played.length, 1);
+    assert.match(both.played[0], /^Rose\u0301/);
+  }
+});
+
 test("finds playlists and stations by name, however many tracks they have now", async () => {
   const many = Array.from({ length: 150 }, (_, index) => row(`List ${index}`, "1 Track"));
   const { api, asked, played } = fakeRoon({
