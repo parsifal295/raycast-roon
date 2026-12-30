@@ -763,6 +763,7 @@ function fakeCore(port = 0) {
   const core = {
     server,
     controls: [] as string[],
+    seeks: [] as object[],
     played: [] as number[],
     queue: [7, 8, 9].map((id) => ({ queue_item_id: id, three_line: { line1: `Track ${id}` } })),
     // Whether Roon carries out what it is asked to play.
@@ -830,11 +831,6 @@ function fakeCore(port = 0) {
         const index = core.queue.findIndex((item) => item.queue_item_id === id);
         if (core.refusal) return reply("COMPLETE", core.refusal, {});
         if (!core.isWilling) return;
-        // The first item only starts again, and the zone loads it for that.
-        if (index === 0) {
-          const now_playing = { ...core.zones[0].now_playing, seek_position: null };
-          core.push({ zones_changed: [{ ...core.zones[0], state: "loading", now_playing }] });
-        }
         if (index < 1) return;
         core.queue = core.queue.slice(index);
         core.pushQueue({ changes: [{ operation: "remove", index: 0, count: index }] });
@@ -855,6 +851,11 @@ function fakeCore(port = 0) {
       if (name.endsWith("/control")) {
         core.controls.push(JSON.parse(payload).control);
         reply("COMPLETE", "Success", {});
+      }
+      if (name.endsWith("/seek")) {
+        const { how, seconds } = JSON.parse(payload);
+        core.seeks.push([how, seconds]);
+        reply("COMPLETE", core.refusal ?? "Success", {});
       }
     });
   });
@@ -897,7 +898,7 @@ test("pairs, saves the token, follows zone changes and sends controls", { timeou
   core.server.close();
 });
 
-test("takes a queued track for played only when Roon shows it", { timeout: 15_000 }, async () => {
+test("takes a queued track for played only when Roon shows or says so", { timeout: 20_000 }, async () => {
   const { connectRoon } = bundleRoon();
   const core = fakeCore();
   let roon: any;
@@ -905,57 +906,116 @@ test("takes a queued track for played only when Roon shows it", { timeout: 15_00
   const stop = await connectRoon({ store, turn: makeTurn(), onChange: (next: any) => (roon = next) });
   await until(() => roon);
   const play = (id: number) => roon.playFromHere(roon.zones[0], { queue_item_id: id });
-  await play(8);
-  assert.deepEqual(core.played, [8]);
-  assert.deepEqual(core.controls, []);
-  // The first track starts again, which does not change the queue.
-  core.push({ zones_seek_changed: [{ zone_id: "Desk", seek_position: 30 }] });
-  await until(() => roon.zones[0].now_playing.seek_position === 30);
-  await play(8);
-  assert.deepEqual(core.played, [8, 8]);
-  // Track 7 left the queue when 8 was played, so Roon is not even asked.
-  await assert.rejects(play(7), /no longer in the queue/);
-  assert.deepEqual(core.played, [8, 8]);
-  core.isWilling = false;
-  const at = (state: string, seek_position: number | null) => ({
+  const at = (
+    state: string,
+    seek_position: number | null,
+    length: number | undefined,
+    queue_time_remaining?: number,
+  ) => ({
     ...core.zones[0],
     state,
-    now_playing: { ...core.zones[0].now_playing, seek_position },
+    queue_time_remaining,
+    now_playing: { three_line: { line1: `${state} ${seek_position} ${length}` }, seek_position, length },
   });
-  const show = async (state: string, position: number | null) => {
-    core.push({ zones_changed: [at(state, position)] });
-    await until(() => roon.zones[0].state === state && roon.zones[0].now_playing.seek_position === position);
+  const show = async (...args: Parameters<typeof at>) => {
+    const next = at(...args);
+    core.push({ zones_changed: [next] });
+    await until(() => roon.zones[0].now_playing.three_line.line1 === next.now_playing.three_line.line1);
   };
-  await show("paused", 30);
-  const refused = [assert.rejects(play(9), /did not answer/), assert.rejects(play(8), /did not answer/)];
-  await until(() => core.played.length === 4);
-  // The first track is still the first after any other change. Somebody resumes it, and it goes on where it was.
-  core.pushQueue({ changes: [{ operation: "insert", index: 2, items: [{ queue_item_id: 10 }] }] });
-  core.push({ zones_changed: [at("playing", 30)] });
-  core.push({ zones_seek_changed: [{ zone_id: "Desk", seek_position: 31 }] });
-  core.push({ zones_changed: [at("stopped", null)] });
-  await Promise.all(refused);
-  core.refusal = "InvalidRequest";
-  await assert.rejects(play(8), /InvalidRequest/);
-  core.refusal = undefined;
-  // What the real one has reported, also as a change of the position alone, or while the track was still loading.
-  const restarts: [string, number | null, object][] = [
-    ["playing", 62, { zones_seek_changed: [{ zone_id: "Desk", seek_position: null }] }],
-    ["playing", 62, { zones_seek_changed: [{ zone_id: "Desk", seek_position: 0 }] }],
-    ["paused", 38, { zones_changed: [at("loading", null)] }],
-    ["paused", 0, { zones_changed: [at("playing", 0)] }],
-    ["loading", null, { zones_changed: [at("playing", 1)] }],
-    ["stopped", null, { zones_changed: [at("loading", null)] }],
-  ];
-  for (const [state, position, change] of restarts) {
-    await show(state, position);
-    const count = core.played.length;
-    const started = play(8);
-    await until(() => core.played.length > count);
-    core.push(change);
-    await started;
+  await play(8);
+  assert.deepEqual([core.played, core.seeks, core.controls], [[8], [], []]);
+  // Track 7 left the queue when 8 was played, so Roon is not even asked.
+  await assert.rejects(play(7), /no longer in the queue/);
+
+  // The first track starts again, which would not change the queue, and whatever it is doing at that moment.
+  for (const [state, position] of [
+    ["playing", 30],
+    ["playing", 0],
+    ["paused", 30],
+    ["loading", null],
+    ["stopped", null],
+  ]) {
+    await show(state as string, position as number | null, 200, 400);
+    await play(8);
+    assert.deepEqual([core.seeks.splice(0), core.controls.splice(0)], [[["absolute", 0]], ["play"]]);
   }
-  assert.deepEqual(core.controls, []);
+  // Live radio has no beginning.
+  await show("paused", null, undefined);
+  await play(8);
+  assert.deepEqual([core.seeks, core.controls.splice(0), core.played], [[], ["play"], [8]]);
+  core.refusal = "InvalidRequest";
+  await show("paused", 31, 200, 369);
+  await assert.rejects(play(8), /InvalidRequest/);
+  await assert.rejects(play(9), /InvalidRequest/);
+  core.refusal = undefined;
+  assert.deepEqual([core.seeks.splice(0), core.controls], [[["absolute", 0]], []]);
+
+  // Nothing else that happens in the meantime is taken for an answer.
+  core.isWilling = false;
+  const refused = assert.rejects(play(9), /did not answer/);
+  await until(() => core.played.length === 3);
+  core.pushQueue({ changes: [{ operation: "insert", index: 2, items: [{ queue_item_id: 10 }] }] });
+  core.push({ zones_changed: [at("playing", 0, 200, 200)] });
+  await refused;
+  await until(() => !core.queueWatchers);
+  stop();
+  core.server.close();
+});
+
+test("plays a work from its first movement, also while a later one plays", { timeout: 20_000 }, async () => {
+  const { connectRoon } = bundleRoon();
+  const core = fakeCore();
+  // What the real one reports: a work of 5584 seconds with movements of 419, 350 and 224 seconds, and two tracks.
+  const line = (line1: string) => ({ three_line: { line1 } });
+  core.queue = [
+    { queue_item_id: 7, length: 5584, ...line("Work") },
+    { queue_item_id: 8, length: 300, ...line("Track 8") },
+    { queue_item_id: 9, length: 200, ...line("Track 9") },
+  ] as typeof core.queue;
+  let roon: any;
+  const store = { load: async () => ({ address: core.address }), save: () => undefined };
+  const stop = await connectRoon({ store, turn: makeTurn(), onChange: (next: any) => (roon = next) });
+  await until(() => roon);
+  const at = (state: string, movement: number, seek_position: number | null) => ({
+    ...core.zones[0],
+    state,
+    queue_time_remaining: 6084 - [0, 419, 769][movement] - (seek_position ?? 0),
+    now_playing: { length: [419, 350, 224][movement], seek_position, ...line(`${state} ${movement} ${seek_position}`) },
+  });
+  const show = async (...args: Parameters<typeof at>) => {
+    const next = at(...args);
+    core.push({ zones_changed: [next] });
+    await until(() => roon.zones[0].now_playing.three_line.line1 === next.now_playing.three_line.line1);
+  };
+  const play = () => roon.playFromHere(roon.zones[0], { queue_item_id: 7 });
+  for (const position of [0, 418]) {
+    await show("playing", 0, position);
+    await play();
+    assert.deepEqual([core.seeks.splice(0), core.controls.splice(0), core.played], [[["absolute", 0]], ["play"], []]);
+  }
+  for (const [state, movement, position] of [
+    ["playing", 1, 0],
+    ["paused", 2, 3],
+    ["loading", 1, null],
+  ] as const) {
+    await show(state, movement, position);
+    let isDone = false;
+    const started = play().then(() => (isDone = true));
+    await until(() => core.played.length);
+    // The movement goes on, is moved back to its beginning, or gives way to the next one.
+    for (const [seek_position, queue_time_remaining] of [
+      [5, 5660],
+      [0, 5665],
+    ]) {
+      core.push({ zones_seek_changed: [{ zone_id: "Desk", seek_position, queue_time_remaining }] });
+    }
+    await show("playing", 2, 0);
+    await pause(50);
+    assert.equal(isDone, false);
+    core.push({ zones_changed: [at("loading", 0, null)] });
+    await started;
+    assert.deepEqual([core.played.splice(0), core.seeks, core.controls], [[7], [], []]);
+  }
   await until(() => !core.queueWatchers);
   stop();
   core.server.close();
