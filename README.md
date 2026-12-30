@@ -64,7 +64,7 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 - In a list, `Enter` opens an artist or album and plays a track. `⌘K` shows the rest.
 - For albums and tracks, `⌘⇧N` plays next, `⌘⇧A` adds to the queue and `⌘⇧R` starts radio.
 - For albums, your playlists and stations, `⌘⇧L` creates a [Quicklink](#quicklinks).
-- `Play Now` on an artist or composer shuffles their music, because Roon offers no plain play there.
+- `Play Now` on an artist or composer shuffles their music, because Roon offers no plain play there. If an artist has only one album in your library, it plays from the beginning.
 - `Set Volume` uses the scale Roon shows for the zone, such as 0 to 100 or decibels.
 - Roon queues a classical work as one item. Now Playing then shows what comes `After This Work`, because Roon does not tell which movements are left.
 - Volume commands do not work on zones with a fixed volume.

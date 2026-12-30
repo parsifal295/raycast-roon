@@ -678,6 +678,19 @@ test("runs exactly the action asked for, and nothing else when it is missing", a
   assert.equal(await session.play(root.items[1], 0, "Desk"), "Play Now");
 });
 
+test("plays the only album of an artist from its beginning, and shuffles only when there are several", () => {
+  const item = (title: string, hint: string) => ({ title, hint, item_key: title });
+  const [all, suite, waltzes] = [item("Play Artist", "action_list"), item("Suite", "list"), item("Waltzes", "list")];
+  const picked = (items: BrowseItem[], wanted?: string) => playAction(items, wanted)?.title;
+  assert.equal(picked([all, suite]), "Suite");
+  assert.equal(picked([all, suite], "Queue"), "Suite", "Roon cannot queue an artist, but the album");
+  assert.equal(picked([all, suite], "Start Radio"), "Play Artist");
+  assert.equal(picked([all, suite, waltzes]), "Play Artist");
+  assert.equal(picked([all]), "Play Artist");
+  // The works of a composer list recordings of it, and not the tracks of one.
+  assert.equal(picked([item("Play Composer", "action_list"), suite]), "Play Composer");
+});
+
 test("never picks an unrelated item to play", () => {
   const item = (title: string, hint: string) => ({ title, hint, item_key: title });
   assert.equal(playAction([item("Shuffle", "action"), item("Play Now", "action")])?.title, "Play Now");

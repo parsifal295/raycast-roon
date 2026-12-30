@@ -7,7 +7,7 @@ import { COVER_SIZE } from "../screens";
 const MOST = 15;
 
 type Input = {
-  /** Use "album" for a classical work, because a track is only one of its movements. "artist" plays all their music shuffled. "playlist" and "station" are the user's own playlists and live radio stations. */
+  /** Use "album" for a classical work, because a track is only one of its movements. "artist" plays all their music shuffled, or their album from its beginning if there is only one. "playlist" and "station" are the user's own playlists and live radio stations. */
   kind: Kind;
   /** A few words of the title and the names of the artists, in their original or English spelling, whatever language the user writes in. For 말러 교향곡 2번 번스타인 this is "Mahler 2 Bernstein". For playlists and stations, words of the name as the user says it, or an empty text to get all of them. */
   query: string;

@@ -9,6 +9,7 @@
 - Select Zone shows which zone Automatic uses, and Show Queue how long the rest of the queue takes
 - Titles in Show Queue no longer repeat the name of the work, and the albums of an artist no longer repeat the artist
 - More commands are found by other words, such as "room", "skip" or "up next"
+- Play Now on an artist with a single album plays it from the beginning, instead of shuffling its tracks
 
 ## [New Now Playing Screen] - 2026-12-30
 

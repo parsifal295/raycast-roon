@@ -1,4 +1,4 @@
-import { ABOUT, advised, knownZone, loadFound } from "../ai";
+import { about, advised, knownZone, loadFound } from "../ai";
 import type { Kind } from "../music";
 import { showScreen } from "../run";
 import type { Offer } from "../screens";
@@ -28,8 +28,9 @@ export default async function offerMusic({ kind, ids, zone: name }: Input) {
     if (repeated) throw new Error(`Nothing was shown, because several tracks look like "${repeated.title}".`);
     if (wanted.length < 2) throw new Error("Nothing was shown, because one result is no choice.");
 
-    const items = wanted.map(({ title, subtitle, image, search, large }) => {
-      return { kind, title, subtitle, image, search, about: ABOUT[kind] ?? subtitle, cover: large };
+    const items = wanted.map((item) => {
+      const { title, subtitle, image, search, large } = item;
+      return { kind, title, subtitle, image, search, about: about(item), cover: large };
     });
     const isMuted = isRecent && isSilent(zone);
     const offer: Offer = { zone: savedZone(zone), isMuted, items };

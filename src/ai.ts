@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { LocalStorage } from "@raycast/api";
 import { itemId, plain } from "./browse";
-import type { Choice, Kind } from "./music";
+import type { Choice, Kind, Music } from "./music";
 import type { Roon } from "./roon";
 import { explain, runForAI, zonesForAI } from "./run";
 import { loadLast, loadRecent, loadZone } from "./store";
@@ -106,8 +106,11 @@ export const idOf = (item: Choice) =>
     .digest("hex")
     .slice(0, 6);
 
-// On a screen, for what has a line below its title that says nothing about what plays.
-export const ABOUT: Partial<Record<Kind, string>> = { artist: "Shuffled", station: "Live Radio" };
+// Roon offers no plain play for artists. Only when there is a single album is that one played from its beginning.
+export const isShuffled = ({ kind, subtitle }: Music) => kind === "artist" && subtitle !== "1 Album";
+// On a screen, where the line below a title can say nothing about what plays.
+export const about = (music: Music) =>
+  isShuffled(music) ? "Shuffled" : music.kind === "station" ? "Live Radio" : music.subtitle;
 
 const key = (kind: Kind) => `found-${kind}`;
 export const saveShown = (kind: Kind, shown: Shown[]) => LocalStorage.setItem(key(kind), JSON.stringify(shown));

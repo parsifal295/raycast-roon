@@ -117,8 +117,8 @@ async function find(api: BrowseApi, { kind, title, subtitle, image, search: text
 // Returns what plays, with what the user could not know otherwise. Something else than playing it can be asked for.
 export async function play(api: BrowseApi, zone: Zone, music: Music, wanted?: string): Promise<string> {
   const { session, level, items } = await find(api, music, zone.zone_id);
-  await session.play(items[0], level, zone.zone_id, wanted);
-  return `Playing ${shorten(music.title)}${items.length > 1 ? ` (first of ${items.length} alike)` : ""}`;
+  const action = await session.play(items[0], level, zone.zone_id, wanted);
+  return `${action === "Shuffle" ? "Shuffling" : "Playing"} ${shorten(music.title)}${items.length > 1 ? ` (first of ${items.length} alike)` : ""}`;
 }
 
 const isText = (value: unknown) => typeof value === "string" && value !== "";

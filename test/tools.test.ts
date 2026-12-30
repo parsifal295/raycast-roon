@@ -118,7 +118,7 @@ const mahler = [
 const blue = (image: string) => row("Kind of Blue", "Miles Davis", image);
 
 let done: string[];
-function connect(zones: Zone[], albums: Row[] = [], playlists: Row[] = [], tracks: Row[] = []) {
+function connect(zones: Zone[], albums: Row[] = [], playlists: Row[] = [], tracks: Row[] = [], artists: Row[] = []) {
   const paths = new Map<string, Row[]>();
   const result = (path: Row[]) => ({
     title: path.at(-1)!.title,
@@ -135,7 +135,9 @@ function connect(zones: Zone[], albums: Row[] = [], playlists: Row[] = [], track
     browse: async ({ hierarchy, multi_session_key: id, item_key, input, ...options }: BrowseOptions) => {
       let path = paths.get(id) ?? [];
       if (options.pop_all) {
-        const groups = Object.entries({ Albums: albums, Tracks: tracks }).filter(([, inside]) => inside.length);
+        const groups = Object.entries({ Albums: albums, Tracks: tracks, Artists: artists }).filter(
+          ([, inside]) => inside.length,
+        );
         const search = groups.map(([name, inside]) => ({ ...row(name, `${inside.length} Results`), inside }));
         const items = { search, playlists, internet_radio: playlists }[hierarchy as string] ?? [];
         path = [{ title: input ?? hierarchy, inside: items }];
@@ -265,6 +267,27 @@ test("tells recordings that read the same apart by an id", async () => {
   ]) {
     assert.match(await said(card("play-music", input)), /not what find-music has returned last/);
   }
+});
+
+test("plays the only album of an artist from its beginning, and says so when it shuffles several", async () => {
+  const albums = [row("Suite", "Ada Berg", "suite"), row("Waltzes", "Ada Berg", "waltzes")];
+  const choices = ["Shuffle", "Start Radio"].map((title) => ({ title, hint: "action" as const }));
+  const artist = (name: string, count: number) => ({
+    ...row(name, `${count} Album${count > 1 ? "s" : ""}`, name),
+    inside: [{ title: "Play Artist", hint: "action_list" as const, inside: choices }, ...albums.slice(0, count)],
+  });
+  connect(quiet, [], [], [], [artist("Ada Berg", 1), artist("Bo Dahl", 2)]);
+  const one = { ...(await pick("berg", 0, "artist")), zone: "Study" };
+  const several = { ...(await pick("berg", 1, "artist")), zone: "Study" };
+  assert.equal((await card("play-music", one)).message, "Play this artist in **Study**?");
+  assert.equal((await call("play-music", one)).message, "Playing Ada Berg in Study");
+  assert.equal((await card("play-music", several)).message, "Shuffle this artist in **Study**?");
+  assert.equal((await call("play-music", several)).message, "Shuffling Bo Dahl in Study");
+  assert.deepEqual(done, ["suite in z-Study", "Bo Dahl in z-Study"]);
+  assert.deepEqual(
+    opened.map(({ started }: any) => started.about),
+    ["1 Album", "Shuffled"],
+  );
 });
 
 test("offers what fits on a screen, with all that plays exactly that one", async () => {

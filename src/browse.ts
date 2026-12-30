@@ -268,12 +268,15 @@ const onlyItem = (items: BrowseItem[]) =>
   items.length === 1 && items[0].item_key && items[0].hint !== "action" ? items[0] : undefined;
 
 // Roon puts "Play Album" and the like first in a list, and "Play Now" among the choices below it.
-// Artists and composers have no "Play Now", only "Shuffle" and "Start Radio".
+// Artists and composers have no "Play Now", only "Shuffle" and "Start Radio". The only album of an artist is played instead,
+// because a shuffled one begins somewhere in the middle of a work.
 export function playAction(items: BrowseItem[], wanted?: string): BrowseItem | undefined {
   const playable = items.filter((item) => item.item_key && (item.hint === "action" || item.hint === "action_list"));
   const action = (title: string) => playable.find((item) => item.hint === "action" && item.title === title);
   // A track such as "Play Dead" has its artist as the subtitle.
   const first = playable[0]?.subtitle ? undefined : playable[0];
+  const albums = items.filter((item) => item.item_key && item.hint === "list");
+  if (first?.title === "Play Artist" && albums.length === 1 && wanted !== "Start Radio") return albums[0];
   if (wanted) {
     const choices = first?.hint === "action_list" && /^Play\b/.test(first.title) ? first : undefined;
     return action(wanted) ?? choices ?? onlyItem(items);

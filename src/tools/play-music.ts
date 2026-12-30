@@ -1,5 +1,5 @@
 import type { Tool } from "@raycast/api";
-import { ABOUT, advised, inRoom, knownZone, loadShown } from "../ai";
+import { about, advised, inRoom, isShuffled, knownZone, loadShown } from "../ai";
 import { type Kind, play } from "../music";
 import { showScreen } from "../run";
 import { COVER_SIZE, type Started } from "../screens";
@@ -27,9 +27,9 @@ export default async function playMusic({ zone, ...wanted }: Input) {
     let isMuted = false;
     const message = await inRoom(async (roon, target) => {
       const played = await play(roon, target, music);
-      const { kind, title, subtitle, image } = music;
+      const { title, image } = music;
       const cover = image && roon.imageUrl(image, COVER_SIZE);
-      started = { title, about: ABOUT[kind] ?? subtitle, cover, zone: savedZone(target) };
+      started = { title, about: about(music), cover, zone: savedZone(target) };
       isMuted = isSilent(target);
       return played;
     }, zone);
@@ -44,8 +44,7 @@ export default async function playMusic({ zone, ...wanted }: Input) {
 
 const QUESTIONS: Record<Kind, string> = {
   album: "Play this album",
-  // Roon offers no plain play for artists.
-  artist: "Shuffle this artist",
+  artist: "Play this artist",
   track: "Play this track",
   playlist: "Play this playlist",
   station: "Start this radio station",
@@ -53,7 +52,8 @@ const QUESTIONS: Record<Kind, string> = {
 
 export const confirmation: Tool.Confirmation<Input> = async ({ zone: name, ...wanted }) =>
   advised(async () => {
-    const { kind, title, subtitle, cover, copy, alike, entries } = await loadShown(wanted);
+    const music = await loadShown(wanted);
+    const { kind, title, subtitle, cover, copy, alike, entries } = music;
     const { zone: room, isRecent } = await knownZone(name);
     const zone = room.display_name;
     const matches = copy
@@ -62,7 +62,7 @@ export const confirmation: Tool.Confirmation<Input> = async ({ zone: name, ...wa
         ? `First of ${entries} that look the same`
         : undefined;
     return {
-      message: `${QUESTIONS[kind]} in **${zone}**?`,
+      message: `${isShuffled(music) ? "Shuffle this artist" : QUESTIONS[kind]} in **${zone}**?`,
       image: cover,
       info: [
         { name: kind === "artist" ? "Artist" : "Title", value: title },
