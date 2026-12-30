@@ -6,7 +6,7 @@
 - The new Play Quicklink command runs these Quicklinks and has to stay turned on
 - Ask Raycast AI to find and play music, to choose among several recordings on a screen with their covers, to say what is playing, and to pause, skip or change the volume in a zone (needs a paid Raycast plan)
 
-## [New Now Playing Screen] - {PR_MERGE_DATE}
+## [New Now Playing Screen] - 2026-12-30
 
 - See a progress bar, the time left and the next tracks in Now Playing
 - The widget shows the zone used last, also after another command was used
