@@ -14,17 +14,17 @@ Roon Labs와 관계없는 비공식 확장입니다. Roon은 Roon Labs LLC의 �
 
 ![Raycast 검색창 아래의 Roon 위젯. 제목, 악장, 아티스트, 앨범이 모두 보인다](media/widget.png)
 
-| Now Playing | `⌘K` 조작 메뉴 |
+| Now Playing | Raycast AI에서 녹음 고르기 |
 |---|---|
-| ![커버, 제목, 아티스트, 앨범, 진행 막대, 존, 다음 작품이 보이는 Now Playing 화면](media/now-playing.png) | ![Now Playing의 동작 메뉴. 일시정지, 다음 곡, 이전 곡, 15초 앞뒤 이동, 볼륨 올리기가 있다](media/now-playing-actions.png) |
+| ![커버, 제목, 악장, 아티스트, 앨범이 있는 카드와 진행 막대, 존, 볼륨, 다음 곡이 보이는 Now Playing 화면](media/now-playing.png) | ![말러 교향곡 2번 녹음 세 개가 큰 커버, 제목, 아티스트와 함께 나란히 놓인 화면](media/choose.png) |
 
 | Menu Bar Player | 단독 명령 |
 |---|---|
 | ![다음 곡 목록을 펼친 메뉴 막대 플레이어](media/menu-bar.png) | ![Raycast 검색에 나온 Roon 명령 목록. Set Volume에는 볼륨 입력 칸이 있다](media/commands.png) |
 
-| Search Roon | 앨범 목록과 동작 |
+| Search Roon | 커버로 보는 앨범 |
 |---|---|
-| ![Miles Davis 검색 결과. 아티스트, 앨범, 작곡가, 곡, 작품으로 나뉘어 있다](media/search.png) | ![Miles Davis 앨범 목록과 재생, 대기열 추가, 라디오 시작 동작 메뉴](media/albums.png) |
+| ![Beethoven 검색 결과. 아티스트, 앨범, 작곡가, 곡, 작품으로 나뉘어 있고 검색창 옆에 존이 보인다](media/search.png) | ![한 줄에 다섯 장씩 큰 커버로 놓인 베토벤 앨범](media/albums.png) |
 
 | Browse Library | 장르 |
 |---|---|
@@ -32,7 +32,7 @@ Roon Labs와 관계없는 비공식 확장입니다. Roon은 Roon Labs LLC의 �
 
 | 아티스트 목록 | 아티스트 |
 |---|---|
-| ![사진과 앨범 수가 보이는 라이브러리의 아티스트 목록](media/artists.png) | ![맨 위에 Play Artist가 있는 Alice Sara Ott의 앨범 목록](media/artist.png) |
+| ![사진과 앨범 수가 보이는 라이브러리의 아티스트 목록](media/artists.png) | ![맨 앞에 Play Artist가 있는 Alice Sara Ott의 앨범 커버](media/artist.png) |
 
 | 앨범 | 플레이리스트 |
 |---|---|
@@ -40,7 +40,7 @@ Roon Labs와 관계없는 비공식 확장입니다. Roon은 Roon Labs LLC의 �
 
 | Show Queue | Select Zone |
 |---|---|
-| ![커버, 아티스트, 곡 길이가 보이는 대기열](media/queue.png) | ![존마다 현재 곡, 상태, 볼륨이 보이는 목록과, 존 선택과 음악 옮기기 동작 메뉴](media/zones.png) |
+| ![커버, 아티스트, 곡 길이가 보이는 대기열](media/queue.png) | ![존마다 현재 곡, 상태, 볼륨이 보이는 목록](media/zones.png) |
 
 ## 명령
 

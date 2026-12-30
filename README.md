@@ -14,17 +14,17 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 
 ![The Roon widget under the Raycast search bar, showing the title, movement, artists and album in full](media/widget.png)
 
-| Now Playing | Its controls under `⌘K` |
+| Now Playing | Choose a recording with Raycast AI |
 |---|---|
-| ![Now Playing with cover, title, artists, album, a progress bar, the zone and the next works](media/now-playing.png) | ![The actions of Now Playing: Pause, Next Track, Previous Track, Forward 15 Seconds, Back 15 Seconds and Increase Volume](media/now-playing-actions.png) |
+| ![Now Playing with a card that shows cover, title, movement, artist and album, next to the progress, the zone, the volume and the next tracks](media/now-playing.png) | ![Three recordings of Mahler's Symphony No. 2 side by side, each with a large cover, its title and its artists](media/choose.png) |
 
 | Menu Bar Player | Single commands |
 |---|---|
 | ![The menu bar player with its Up Next submenu open](media/menu-bar.png) | ![The Roon commands in the Raycast search, with a field for the level next to Set Volume](media/commands.png) |
 
-| Search Roon | Albums and actions |
+| Search Roon | Albums as covers |
 |---|---|
-| ![Search results for Miles Davis, grouped by artists, albums, composers, tracks and works](media/search.png) | ![A list of Miles Davis albums with the actions Open, Play Now, Play Next, Add to Queue and Start Radio](media/albums.png) |
+| ![Search results for Beethoven, grouped by artists, albums, composers, tracks and works, with the zone next to the search field](media/search.png) | ![Beethoven albums as large covers, five in a row](media/albums.png) |
 
 | Browse Library | Genres |
 |---|---|
@@ -32,7 +32,7 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 
 | Artists | An artist |
 |---|---|
-| ![The artists in the library with their photos and number of albums](media/artists.png) | ![The albums of Alice Sara Ott with Play Artist on top](media/artist.png) |
+| ![The artists in the library with their photos and number of albums](media/artists.png) | ![The albums of Alice Sara Ott as covers, with Play Artist first](media/artist.png) |
 
 | An album | A playlist |
 |---|---|
@@ -40,7 +40,7 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 
 | Show Queue | Select Zone |
 |---|---|
-| ![The queue with covers, artists and track lengths](media/queue.png) | ![The list of zones with their current track, state and volume, and the actions Use This Zone and Move Music Here](media/zones.png) |
+| ![The queue with covers, artists and track lengths](media/queue.png) | ![The list of zones with their current track, state and volume](media/zones.png) |
 
 ## Commands
 
