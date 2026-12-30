@@ -26,14 +26,15 @@ type Frame = {
   text: { x: number; y: number; width: number; height: number };
 };
 
+// As wide as the window has room for. The action bar would hide the lower edge of a taller one.
 const PLAYER: Frame = {
-  width: 718,
-  height: 350,
+  width: 716,
+  height: 332,
   radius: 14,
-  cover: { x: 40, y: 38, size: 274, radius: 10 },
+  cover: { x: 38, y: 36, size: 260, radius: 10 },
   blur: 68,
   scrim: { isDiagonal: true, light: [0.52, 0.68, 0.78], dark: [0.34, 0.52, 0.64] },
-  text: { x: 348, y: 38, width: 330, height: 274 },
+  text: { x: 332, y: 36, width: 346, height: 260 },
 };
 const TILE: Frame = {
   width: 228,
