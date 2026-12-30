@@ -8,9 +8,11 @@ const ACTIONS: { name: string; title: string; done: string; key: Keyboard.KeyEqu
   { name: "Start Radio", title: "Start Radio", done: "Started radio", key: "r" },
 ];
 
-export const MoreActions = ({ onAction }: { onAction: (name: string, done: string) => void }) => (
+type Props = { onAction: (name: string, done: string) => void; canQueue?: boolean };
+
+export const MoreActions = ({ onAction, canQueue = true }: Props) => (
   <ActionPanel.Section>
-    {ACTIONS.map(({ name, title, done, key }) => (
+    {ACTIONS.filter(({ name }) => canQueue || name === "Start Radio").map(({ name, title, done, key }) => (
       <Action
         key={name}
         title={title}

@@ -51,7 +51,7 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 | Browse Library | Browse albums, artists, genres, composers and more |
 | Play Playlist | Play one of your playlists |
 | Play Live Radio | Play one of your stations |
-| Play Quicklink | Runs your [Quicklinks](#quicklinks) for albums, playlists and stations, and `Play` in an answer of Raycast AI. Keep it turned on |
+| Play Quicklink | Runs your [Quicklinks](#quicklinks) for albums, playlists and stations. Keep it turned on |
 | Show Queue | See up to 100 queued tracks and play from any of them |
 | Select Zone | Choose the zone to control, or move the music to another zone |
 | Menu Bar Player | Current track in the menu bar, with playback, volume, zone and the next 10 queued tracks in its menu. The title can be turned off in the settings |

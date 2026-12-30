@@ -10,8 +10,10 @@ import {
   type BrowseItem,
   type BrowseList,
   BrowseSession,
+  canQueue,
   filterItems,
   playAction,
+  playedFor,
   playlistCovers,
   searcher,
 } from "../src/browse.ts";
@@ -689,6 +691,35 @@ test("plays the only album of an artist from its beginning, and shuffles only wh
   assert.equal(picked([all]), "Play Artist");
   // The works of a composer list recordings of it, and not the tracks of one.
   assert.equal(picked([item("Play Composer", "action_list"), suite]), "Play Composer");
+});
+
+test("plays the only album of an artist also from the page of the artist", () => {
+  const item = (title: string, hint: string) => ({ title, hint, item_key: title });
+  const [all, suite, waltzes] = [item("Play Artist", "action_list"), item("Suite", "list"), item("Waltzes", "list")];
+  const song = { ...item("Play Artist", "action_list"), subtitle: "Ada" };
+  assert.equal(playedFor(all, [all, suite]), suite);
+  assert.equal(playedFor(all, [all, suite], "Start Radio"), all);
+  assert.equal(playedFor(all, [all, suite, waltzes]), all);
+  assert.equal(playedFor(suite, [all, suite]), suite);
+  assert.equal(playedFor(song, [song, suite]), song, "a track of that name");
+});
+
+test("offers the queue only for what Roon can queue", () => {
+  const item = (title: string, hint: string, subtitle?: string) => ({ title, hint, item_key: title, subtitle });
+  const [all, suite, waltzes] = [item("Play Artist", "action_list"), item("Suite", "list"), item("Waltzes", "list")];
+  assert.equal(canQueue(all, [all, suite]), true);
+  assert.equal(canQueue(all, [all, suite, waltzes]), false);
+  const composer = item("Play Composer", "action_list");
+  assert.equal(canQueue(composer, [composer, suite]), false);
+  for (const [subtitle, expected] of [
+    ["1 Album", true],
+    ["6 Albums", false],
+    ["93 Compositions", false],
+    ["97 Tracks", true],
+    ["Alice Sara Ott", true],
+    [undefined, true],
+  ] as const)
+    assert.equal(canQueue(item("Anything", "list", subtitle), []), expected, subtitle);
 });
 
 test("never picks an unrelated item to play", () => {

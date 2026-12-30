@@ -52,13 +52,14 @@ function useCard(started: Started | undefined, roon: Roon | undefined, playing: 
   const [loaded] = useCovers([image]);
   // Nothing yet, and not a track without a cover.
   const cover = !roon && !image ? undefined : loaded;
-  return useMemo(() => {
+  const card = useMemo(() => {
     // The name of an album can have a colon too, as in "Mahler: Symphony No. 2".
     const [title, movement] = isTrack ? splitTitle(line1) : [line1];
     const isDark = environment.appearance === "dark";
     const names = { title, movement, artists: line2?.replaceAll(" / ", " · "), album: line3 };
     return `![](${playerPicture(names, { isDark, cover })})`;
   }, [isTrack, line1, line2, line3, cover]);
+  return { card, isTrack };
 }
 
 export default function NowPlaying({ launchContext }: Props) {
@@ -67,7 +68,7 @@ export default function NowPlaying({ launchContext }: Props) {
   const { queue } = useQueue({ roon, zone, isConnected });
   const playing = zone?.now_playing;
   const isPlaying = isZonePlaying(zone);
-  const card = useCard(started, roon, playing);
+  const { card, isTrack } = useCard(started, roon, playing);
 
   // The position changes without a zone update, also when a paused track is moved, so it is read again every second.
   const [, setPosition] = useState<number | null>();
@@ -78,15 +79,27 @@ export default function NowPlaying({ launchContext }: Props) {
   }, [zone, isConnected]);
 
   // What was saved before the music started would show the track before it, and a zone that was empty has none at first.
-  if (started && (isLoading || (isPlaying && !playing))) {
+  const isOffline = !roon && !isLoading;
+  if (started && (isLoading || (isPlaying && !playing) || (isOffline && !isTrack))) {
     return (
       <Detail
-        isLoading
+        isLoading={!isOffline}
         markdown={card}
         metadata={
           <Detail.Metadata>
-            <Detail.Metadata.Label title="Zone" text={zone?.display_name ?? started.zone.name} icon={Icon.SpeakerOn} />
+            <Detail.Metadata.Label
+              title="Zone"
+              text={zone?.display_name ?? started.zone.name}
+              icon={isOffline ? Icon.WifiDisabled : Icon.SpeakerOn}
+            />
           </Detail.Metadata>
+        }
+        actions={
+          isOffline ? (
+            <ActionPanel>
+              <Action title="Connect to Roon" icon={Icon.Link} onAction={connect} />
+            </ActionPanel>
+          ) : undefined
         }
       />
     );
@@ -260,7 +273,7 @@ export default function NowPlaying({ launchContext }: Props) {
               title="Show Queue"
               icon={Icon.BulletPoints}
               shortcut={{ modifiers: ["opt", "shift"], key: "q" }}
-              onAction={() => open("queue")}
+              onAction={() => open("queue", started && { zone: started.zone })}
             />
             <Action
               title="Select Zone"

@@ -289,6 +289,16 @@ export function playAction(items: BrowseItem[], wanted?: string): BrowseItem | u
   );
 }
 
+// What to play for an item of this list. "Play Artist" on the page of an artist only shuffles, like the artist itself.
+export const playedFor = (item: BrowseItem, items: BrowseItem[], wanted?: string) =>
+  item.title === "Play Artist" && !item.subtitle ? (playAction(items, wanted) ?? item) : item;
+
+// Roon has no "Add Next" and no "Queue" for artists and composers. What plays instead of an artist has both.
+export function canQueue(item: BrowseItem, items: BrowseItem[]) {
+  if (/^Play (Artist|Composer)$/.test(item.title) && !item.subtitle) return playedFor(item, items, "Queue") !== item;
+  return !/^[\d,.]+ (Albums|Compositions?)$/.test(item.subtitle ?? "");
+}
+
 // What a keyboard gives for letters and marks that are more than a letter with an accent.
 const TYPED: [RegExp, string][] = [
   [/[\u0300-\u036f]/g, ""],

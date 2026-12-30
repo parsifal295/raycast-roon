@@ -5,9 +5,11 @@ import {
   type BrowseItem,
   type BrowseList,
   BrowseSession,
+  canQueue,
   filterItems,
   type Hierarchy,
   PAGE,
+  playedFor,
   playlistCovers,
   itemId,
   searcher,
@@ -273,7 +275,8 @@ function LevelView(props: {
       // The keys of the closed list no longer work, so a press from before it was back takes the same item in the new one.
       const next = await reopening.current;
       const current = next?.items.find((other) => itemId(other) === itemId(item)) ?? item;
-      const action = await own!.session.play(current, list!.level, zone.zone_id, wanted);
+      const played = playedFor(current, next?.items ?? items, wanted);
+      const action = await own!.session.play(played, list!.level, zone.zone_id, wanted);
       toast.style = Toast.Style.Success;
       toast.message = `${done ?? action} in ${zone.display_name}`;
       if (item.hint === "action" && list!.level) await reopen();
@@ -323,7 +326,7 @@ function LevelView(props: {
     // Categories such as Albums have no picture and nothing to queue.
     const more =
       item.hint === "action_list" || item.image_key ? (
-        <MoreActions key="more" onAction={(name, done) => play(item, name, done)} />
+        <MoreActions key="more" canQueue={canQueue(item, items)} onAction={(name, done) => play(item, name, done)} />
       ) : null;
     const view = isAlbums ? <ToggleCovers key="view" /> : null;
     return item.hint === "action_list" ? [playNow, open, more, link, view] : [open, playNow, more, link, view];

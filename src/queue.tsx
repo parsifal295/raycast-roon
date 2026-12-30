@@ -1,13 +1,16 @@
-import { Action, ActionPanel, Icon, Keyboard, List } from "@raycast/api";
+import { Action, ActionPanel, Icon, Keyboard, type LaunchProps, List } from "@raycast/api";
 import { NotConnected } from "./components/not-connected";
 import { cover } from "./icons";
 import { open, showFailure } from "./run";
 import { useQueue } from "./use-queue";
 import { useRoon } from "./use-roon";
-import { formatTime, keywords, QUEUE_LIMIT, type QueueItem, shortTitle } from "./view";
+import { formatTime, keywords, QUEUE_LIMIT, type QueueItem, type SavedZone, shortTitle } from "./view";
 
-export default function Queue() {
-  const { roon, zone, isConnected, isLoading, empty } = useRoon();
+// Now Playing hands over its zone when it stays with one, which may not be the current one.
+type Props = LaunchProps<{ launchContext?: { zone?: SavedZone } }>;
+
+export default function Queue({ launchContext }: Props) {
+  const { roon, zone, isConnected, isLoading, empty } = useRoon({ only: launchContext?.zone });
   const { queue, isLate, retry } = useQueue({ roon, zone, isConnected });
 
   const [current, ...next] = (roon && zone && queue) || [];

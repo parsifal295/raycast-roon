@@ -50,7 +50,8 @@ export const refreshMenuBar = () =>
   );
 
 // Raycast refuses to open a command that the user has turned off.
-export const open = (name: string) => launchCommand({ name, type: LaunchType.UserInitiated }).catch(showFailure);
+export const open = (name: string, context?: object) =>
+  launchCommand({ name, type: LaunchType.UserInitiated, context }).catch(showFailure);
 
 // Opens a screen from a tool of the AI and hands over what it shows. Raycast refuses that for a command that is turned off,
 // and then the answer has to say it in words.
