@@ -82,7 +82,7 @@
       "name": "play-quicklink",
       "title": "Play Quicklink",
       "subtitle": "Roon",
-      "description": "Run a saved Roon Quicklink. Create one with ⌘K on an album, one of your playlists or a station. While this command is turned off, your Quicklinks and the Play links in answers of Raycast AI do not work.",
+      "description": "Run a saved Roon Quicklink. Create one with ⌘K on an album, one of your playlists or a station. While this command is turned off, your Quicklinks do not work.",
       "mode": "no-view"
     },
     {
@@ -225,7 +225,7 @@
     {
       "name": "offer-music",
       "title": "Offer Music",
-      "description": "Show results of Find Music as cards with their covers, to choose one of them. Plays nothing."
+      "description": "Open a screen with the covers of several results of Find Music, to choose one of them. Plays nothing itself."
     },
     {
       "name": "play-music",

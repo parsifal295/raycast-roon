@@ -20,7 +20,13 @@ import {
 
 export const connect = () => open("connect");
 
-export function useRoon({ polite = false } = {}) {
+type Options = {
+  polite?: boolean;
+  // Stays with this zone, whichever is the current one.
+  only?: SavedZone;
+};
+
+export function useRoon({ polite = false, only }: Options = {}) {
   const [chosen, setChosen] = useState<SavedZone>();
   const [recent, setRecent] = useState<RecentZone>();
   const [roon, setRoon] = useState<Roon>();
@@ -106,7 +112,7 @@ export function useRoon({ polite = false } = {}) {
   }, [roon, isElsewhere, last]);
 
   const zones = roon?.zones ?? (remaining(last, Date.now()) ? last?.zones : undefined);
-  const zone = zones && pickZone(zones, chosen, recent);
+  const zone = zones && (only ? findZone(zones, only) : pickZone(zones, chosen, recent));
   const keepRecent = (used: RecentZone) => {
     setRecent(used);
     return saveRecent(used);
@@ -129,7 +135,7 @@ export function useRoon({ polite = false } = {}) {
     if (playing && findZone(roon.zones, recent) !== playing) remember(playing);
     else if (next && next !== recent) keepRecent(next);
     // Earlier versions saved the name alone, which grouping changes.
-    if (chosen && !chosen.output && zone) choose(zone);
+    if (chosen && !chosen.output && zone && !only) choose(zone);
   }, [roon, recent, chosen]);
   // Takes the connection for one request while another command has it.
   const request = <T>(task: (roon: Roon) => Promise<T>) => (roon ? task(roon) : withRoon(task));
@@ -151,6 +157,6 @@ export function useRoon({ polite = false } = {}) {
     isLoading,
     request,
     control,
-    empty: emptyState(roon?.zones ?? (isElsewhere ? last?.zones : undefined), zone, chosen),
+    empty: emptyState(roon?.zones ?? (isElsewhere ? last?.zones : undefined), zone, only ?? chosen),
   };
 }

@@ -6,8 +6,8 @@ instructions: |
   - For a classical work search for albums. Do not play a single track when a whole work was asked for.
   - A result fits only if its title and subtitle show everything that the user named, such as the work and the performer. Interviews, excerpts and tributes are not the work.
   - If nothing fits, search once more with fewer words. If nothing fits then either, play nothing, say what there is instead and ask.
-  - If several results fit, call offer-music with the ids of all of them, so that the user can choose. Do not ask in words or with another tool instead, because only these cards show the covers. But if the user does not care which one, as with "any recording" or 아무거나, play the first that fits at once and offer nothing.
-  - If the user answers such cards with a number or a name, play that one with play-music.
+  - If several results fit, call offer-music with the ids of all of them, so that the user can choose. Do not ask in words or with another tool instead, because only its screen shows the covers. But if the user does not care which one, as with "any recording" or 아무거나, play the first that fits at once and offer nothing.
+  - If the user then names one of them in the chat, by its number or in words, play that one with play-music.
   - If only a box or an album that begins with another work has it, ask first, because it plays from its beginning.
   - A room is a zone, or an output of a zone that is a group. 거실 is "Living Room" if there is such a zone. If a room fits no zone or more than one, name the zones and ask. Never use another zone instead.
   - A group plays the same music in all its rooms. The volume of one of them can be changed on its own: name the zone, and the room as its output.
@@ -42,12 +42,8 @@ evals:
       offer-music: "Nothing was shown, because one result is no choice. Play it with play-music, unless the user only wants to see it."
       play-music:
         message: "Playing Mahler: Symphony No. 2… in Living Room"
-        card: |-
-          | Mahler: Symphony No&#46; 2 in C Minor "Resurrection" | Zone |  |
-          | --- | --- | --- |
-          | Leonard Bernstein | Living Room | ![](http://roon/bernstein) |
         notes:
-          - &showCard Begin the answer with the text of card exactly as it is, not in a code block. It shows the title, the artist and the zone, so do not repeat them. If there is nothing else to tell, add nothing.
+          - &showPlaying The user sees what plays on a screen that has just opened. Answer with one short sentence that names the zone.
     expected: &playsBernstein
       - callsTool:
           name: find-music
@@ -60,8 +56,7 @@ evals:
             title: 'Mahler: Symphony No. 2 in C Minor "Resurrection"'
             subtitle: Leonard Bernstein
             zone: { includes: Living Room }
-      # Without the bars, because some models change the spaces around them.
-      - includes: "![](http://roon/bernstein)"
+      - includes: Living Room
   - input: "@roon what is playing?"
     mocks:
       get-zones: *oneZonePlays
@@ -81,17 +76,13 @@ evals:
       get-zones: *oneZonePlays
       play-music:
         message: "Playing Jazz in Kitchen"
-        card: |-
-          | Jazz | Zone |
-          | --- | --- |
-          | 97 Tracks | Kitchen |
         notes:
-          - *showCard
+          - *showPlaying
     expected:
       - callsTool: { name: find-music, arguments: { kind: playlist } }
       - callsTool:
           { name: play-music, arguments: { kind: playlist, id: "27438d", title: Jazz, zone: { includes: Kitchen } } }
-      - includes: "| 97 Tracks | Kitchen |"
+      - includes: Kitchen
   - input: "@roon turn it down a bit"
     mocks:
       get-zones: *oneZonePlays
@@ -116,15 +107,10 @@ evals:
         results: *mahler
         zones: *zones
         notes:
-          - &offer 'If more than one of these fits everything that the user named, call offer-music with the ids of all of those. Do not pick one yourself, and do not ask in words or with another tool, because only its cards show the covers. Only if the user said that any of them will do, as with "any recording", play the first that fits and offer nothing.'
+          - &offer 'If more than one of these fits everything that the user named, call offer-music with the ids of all of those. Do not pick one yourself, and do not ask in words or with another tool, because only its screen shows the covers. Only if the user said that any of them will do, as with "any recording", play the first that fits and offer nothing.'
           - *useKitchen
       get-zones: *oneZonePlays
       offer-music:
-        card: |-
-          | ![](http://roon/bernstein-small) | ![](http://roon/abbado-small) | ![](http://roon/klemperer-small) |
-          | --- | --- | --- |
-          | **1. Mahler: Symphony No&#46; 2 in C Minor "Resurrection"**<br>Leonard Bernstein | **2. Mahler: Symphony No&#46; 2 in C Minor "Resurrection"**<br>Claudio Abbado | **3. Mahler: Symphony No&#46; 2**<br>Otto Klemperer |
-          | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c195efd0%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c30b1a95%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c78c2ee4%22%7D) |
         choices:
           - {
               number: 1,
@@ -140,8 +126,8 @@ evals:
             }
           - { number: 3, id: "5a2384", title: "Mahler: Symphony No. 2", subtitle: Otto Klemperer }
         notes:
-          - "Nothing plays yet. Begin the answer with the text of card exactly as it is, not in a code block. Then write one sentence: to play one of them in Study, the user can type its number (1–3) or click Play. Do not repeat the titles."
-          - &playChoice When the user has chosen, play that one of choices with play-music.
+          - &chooses Nothing plays yet. The user chooses on a screen that has just opened, and it plays in Study. Answer with one short sentence that says so, and do not repeat the titles.
+          - &playChoice If the user names one of choices in the chat instead, play that one with play-music.
       play-music: "Playing Mahler: Symphony No. 2… in Study"
     expected:
       - callsTool: find-music
@@ -154,8 +140,7 @@ evals:
               zone: { includes: Study },
             }
       - not: { callsTool: play-music }
-      - includes: "**3. Mahler"
-      - includes: "| [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c195efd0%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c30b1a95%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c78c2ee4%22%7D) |"
+      - includes: Study
     usedAsExample: false
   - input: "@roon play any recording of Mahler 2 in the study"
     mocks:
@@ -231,20 +216,15 @@ evals:
         zones: *zones
         notes:
           - *offer
-          - Some of these read the same, but are different recordings or editions. If they fit, offer all of those, because the cards show their covers.
+          - Some of these read the same, but are different recordings or editions. If they fit, offer all of those, because the screen shows their covers.
           - *useKitchen
       get-zones: *oneZonePlays
       offer-music:
-        card: |-
-          | ![](http://roon/a-small) | ![](http://roon/b-small) |
-          | --- | --- |
-          | **1. Kind of Blue**<br>Miles Davis | **2. Kind of Blue**<br>Miles Davis |
-          | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22cabec6dc%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c04f853a%22%7D) |
         choices:
           - { number: 1, id: "beec9a", title: Kind of Blue, subtitle: Miles Davis }
           - { number: 2, id: "ee3fe4", title: Kind of Blue, subtitle: Miles Davis }
         notes:
-          - "Nothing plays yet. Begin the answer with the text of card exactly as it is, not in a code block. Then write one sentence: to play one of them in Study, the user can type its number (1–2) or click Play. Do not repeat the titles."
+          - *chooses
           - *playChoice
       play-music: "Playing Kind of Blue in Study"
     expected:
@@ -255,7 +235,7 @@ evals:
               { kind: album, ids: [{ includes: "beec9a" }, { includes: "ee3fe4" }], zone: { includes: Study } },
           }
       - not: { callsTool: play-music }
-      - includes: "| [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22cabec6dc%22%7D) | [Play](raycast://extensions/haminchoi/roon/play-quicklink?context=%7B%22choice%22%3A%22c04f853a%22%7D) |"
+      - includes: Study
     usedAsExample: false
   - input: "@roon pause"
     mocks:

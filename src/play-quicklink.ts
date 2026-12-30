@@ -1,5 +1,4 @@
 import { type LaunchProps, showHUD, showToast, Toast } from "@raycast/api";
-import { loadChoice, type Offer, outputIds } from "./choices";
 import { type Kind, type Link, play, readLink } from "./music";
 import { inZone, open, refreshMenuBar, showFailure } from "./run";
 import { press } from "./store";
@@ -21,20 +20,15 @@ async function refuse(title: string, message: string, place?: Place) {
   await showToast({ style: Toast.Style.Failure, title, message, primaryAction });
 }
 
-// A card in an answer of Raycast AI hands over the id of a choice instead.
-type Context = Partial<Link> & { choice?: string };
-
-export default async ({ launchContext }: LaunchProps<{ launchContext?: Context }>) => {
-  const choice = launchContext?.choice;
-  const link: Offer | undefined = choice ? await loadChoice(choice) : readLink(launchContext);
+export default async ({ launchContext }: LaunchProps<{ launchContext?: Partial<Link> }>) => {
+  const link = readLink(launchContext);
   if (!link) {
-    if (choice) return refuse("This choice is too old", "Nothing was played. Ask Raycast AI again.", PLACES.album);
     const how = "Press ⌘K on an album, one of your playlists or a station, and choose Create Quicklink.";
     return Object.keys(launchContext ?? {}).length
       ? refuse("This Quicklink cannot be read", "Nothing was played. Create it again.", LIBRARY)
       : refuse("No music selected", how, LIBRARY);
   }
-  const { kind, zone: wanted, outputs } = link;
+  const { kind, zone: wanted } = link;
   const title = shorten(link.title);
   // Roon takes seconds for a search, enough to press another Quicklink or this one again. Only the last press plays.
   const isLast = press();
@@ -46,9 +40,6 @@ export default async ({ launchContext }: LaunchProps<{ launchContext?: Context }
   try {
     const message = await inZone(
       async (roon, zone) => {
-        if (outputs && outputIds(zone).join() !== outputs.join()) {
-          throw new Refusal("zone", "The rooms in this zone have changed");
-        }
         // Also right before each request, because the one that starts the music cannot be taken back.
         const browse: typeof roon.browse = async (options) => {
           if (!isLast()) throw new Error("Another Quicklink was pressed");
@@ -67,10 +58,9 @@ export default async ({ launchContext }: LaunchProps<{ launchContext?: Context }
     // The press after this one says what happens.
     if (!isLast()) return toast.hide();
     if (!(error instanceof Refusal)) return showFailure(error);
-    const renew = choice ? "ask Raycast AI again" : "create the Quicklink again";
-    const again = `Nothing was played. ${renew[0].toUpperCase()}${renew.slice(1)}.`;
+    const again = "Nothing was played. Create the Quicklink again.";
     if (error.reason === "zone") {
-      const how = `Nothing was played. Turn it on in Roon, or ${renew}.`;
+      const how = "Nothing was played. Turn it on in Roon, or create the Quicklink again.";
       await refuse(`${wanted?.name} is not available`, how);
     } else if (error.reason === "missing") {
       await refuse(`"${title}" was not found`, again, PLACES[kind]);

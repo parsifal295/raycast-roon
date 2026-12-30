@@ -1,6 +1,10 @@
-import { Action, ActionPanel, Detail, Icon, Keyboard } from "@raycast/api";
-import { useEffect, useState } from "react";
+import { Action, ActionPanel, Detail, environment, Icon, Keyboard } from "@raycast/api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { playerPicture } from "./picture";
+import type { Roon } from "./roon";
 import { open, showFailure } from "./run";
+import { COVER_SIZE, type Started } from "./screens";
+import { useCovers } from "./use-covers";
 import { useQueue } from "./use-queue";
 import { connect, useRoon } from "./use-roon";
 import {
@@ -14,8 +18,9 @@ import {
   splitTitle,
   upNext,
   volumeLabel,
+  type Zone,
 } from "./view";
-import { isMuted as isZoneMuted, mutable, stepVolume, toggleMute } from "./volume";
+import { isMuted as isZoneMuted, isSilent, mutable, stepVolume, toggleMute } from "./volume";
 
 // The window has room for this many rows. The action bar hides the next one.
 const MAX_ROWS = 7;
@@ -23,20 +28,54 @@ const MAX_NEXT = 3;
 // About what fits. Raycast would cut from the middle, where a concerto or symphony has its number.
 const NEXT_WIDTH = 32;
 
-export default function NowPlaying() {
-  const { roon, zone, control, isConnected, isLoading, empty } = useRoon();
+// Raycast AI has just started this music, or the user has chosen it from what the AI offers.
+type Props = { launchContext?: { started?: Started } };
+
+type Seen = { line1: string; line2?: string; line3?: string; image?: string };
+
+// The cover and the names alone, for a glance at what has been started.
+function usePicture(started: Started | undefined, roon?: Roon, zone?: Zone) {
+  // The zones saved before the first connection still have the track before this one.
+  const seen = useRef<Seen>(undefined);
+  const playing = zone?.now_playing;
+  if (roon && playing) {
+    const { image_key: key, three_line } = playing;
+    seen.current = { ...three_line, image: key ? roon.imageUrl(key, COVER_SIZE) : undefined };
+  }
+  const first = { line1: started?.title ?? "", line2: started?.about, line3: undefined, image: started?.cover };
+  const { line1, line2, line3: album, image } = seen.current ?? first;
+  const isTrack = !!seen.current;
+  const [cover] = useCovers([started && image]);
+  const name = zone?.display_name ?? started?.zone.name ?? "";
+  const isMuted = !!zone && isSilent(zone);
+  return useMemo(() => {
+    if (!started) return undefined;
+    // The name of an album can have a colon too, as in "Mahler: Symphony No. 2".
+    const [title, movement] = isTrack ? splitTitle(line1) : [line1];
+    const isDark = environment.appearance === "dark";
+    return `![](${playerPicture({ title, movement, artists: line2, album, zone: name, isMuted }, { isDark, cover })})`;
+  }, [started, isTrack, line1, line2, album, name, isMuted, cover]);
+}
+
+export default function NowPlaying({ launchContext }: Props) {
+  const started = launchContext?.started;
+  const [isPicture, setIsPicture] = useState(!!started);
+  const { roon, zone, control, isConnected, isLoading, empty } = useRoon({ only: started?.zone });
   const { queue } = useQueue({ roon, zone, isConnected });
   const playing = zone?.now_playing;
   const isPlaying = isZonePlaying(zone);
+  const picture = usePicture(isPicture ? started : undefined, roon, zone);
 
   // The position changes without a zone update, also when a paused track is moved, so it is read again every second.
   const [, setPosition] = useState<number | null>();
   useEffect(() => {
-    if (!isConnected) return;
+    if (!isConnected || isPicture) return;
     const timer = setInterval(() => setPosition(zone?.now_playing?.seek_position), 1000);
     return () => clearInterval(timer);
-  }, [zone, isConnected]);
+  }, [zone, isConnected, isPicture]);
 
+  // What was saved before the music started would show the track before it, and a zone that was empty has none at first.
+  if (picture && (isLoading || (isPlaying && !playing))) return <Detail isLoading markdown={picture} />;
   if (!zone || !playing) {
     return (
       <Detail
@@ -91,36 +130,38 @@ export default function NowPlaying() {
   return (
     <Detail
       isLoading={isLoading}
-      markdown={markdown.filter(Boolean).join("\n\n")}
+      markdown={picture ?? markdown.filter(Boolean).join("\n\n")}
       metadata={
-        <Detail.Metadata>
-          <Detail.Metadata.Label
-            title={isPlaying ? "Playing" : "Paused"}
-            text={isLiveRadio ? "Live Radio" : progress.map(formatTime).join(" / ")}
-            icon={!isConnected ? Icon.WifiDisabled : isPlaying ? Icon.Play : Icon.Pause}
-          />
-          {hasProgress ? (
+        picture ? undefined : (
+          <Detail.Metadata>
             <Detail.Metadata.Label
-              title={`${formatTime(length - position)} left`}
-              text={progressBar(position, length)}
+              title={isPlaying ? "Playing" : "Paused"}
+              text={isLiveRadio ? "Live Radio" : progress.map(formatTime).join(" / ")}
+              icon={!isConnected ? Icon.WifiDisabled : isPlaying ? Icon.Play : Icon.Pause}
             />
-          ) : null}
-          <Detail.Metadata.Label
-            title={hasVolume ? "Zone" : "Zone · Fixed Volume"}
-            text={zone.display_name}
-            icon={isMuted ? Icon.SpeakerOff : Icon.SpeakerOn}
-          />
-          {hasVolume ? <Detail.Metadata.Label title="Volume" text={outputs.map(volumeLabel).join(", ")} /> : null}
-          {playback.length ? <Detail.Metadata.Label title="Playback" text={playback.join(", ")} /> : null}
-          {next.length ? <Detail.Metadata.Separator /> : null}
-          {next.map(({ id, label, title, length }) => (
+            {hasProgress ? (
+              <Detail.Metadata.Label
+                title={`${formatTime(length - position)} left`}
+                text={progressBar(position, length)}
+              />
+            ) : null}
             <Detail.Metadata.Label
-              key={id}
-              title={[label, length && formatTime(length)].filter(Boolean).join(" · ")}
-              text={cut(title, NEXT_WIDTH)}
+              title={hasVolume ? "Zone" : "Zone · Fixed Volume"}
+              text={zone.display_name}
+              icon={isMuted ? Icon.SpeakerOff : Icon.SpeakerOn}
             />
-          ))}
-        </Detail.Metadata>
+            {hasVolume ? <Detail.Metadata.Label title="Volume" text={outputs.map(volumeLabel).join(", ")} /> : null}
+            {playback.length ? <Detail.Metadata.Label title="Playback" text={playback.join(", ")} /> : null}
+            {next.length ? <Detail.Metadata.Separator /> : null}
+            {next.map(({ id, label, title, length }) => (
+              <Detail.Metadata.Label
+                key={id}
+                title={[label, length && formatTime(length)].filter(Boolean).join(" · ")}
+                text={cut(title, NEXT_WIDTH)}
+              />
+            ))}
+          </Detail.Metadata>
+        )
       }
       actions={
         <ActionPanel>
@@ -209,6 +250,14 @@ export default function NowPlaying() {
             <Action title="Connect to Roon" icon={Icon.Link} onAction={connect} />
           )}
           <ActionPanel.Section>
+            {started ? (
+              <Action
+                title={isPicture ? "Show Details" : "Hide Details"}
+                icon={isPicture ? Icon.AppWindowSidebarRight : Icon.AppWindow}
+                shortcut={{ modifiers: ["opt", "shift"], key: "d" }}
+                onAction={() => setIsPicture(!isPicture)}
+              />
+            ) : null}
             <Action.CopyToClipboard
               title="Copy Track Information"
               icon={Icon.CopyClipboard}

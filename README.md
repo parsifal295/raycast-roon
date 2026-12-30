@@ -105,12 +105,12 @@ Only this part needs a paid Raycast plan. Everything else works without one. Men
 @roon turn it down a bit
 ```
 
-- When music starts, the answer shows a card with the cover, the title, the artist and the zone.
-- If several recordings fit, nothing plays yet. The answer shows up to three of them side by side with their covers. Click `Play` below one, or type its number. If you do not mind which one, say "any recording".
+- When music starts, a screen opens with the cover, the title, the artists and the zone. `Enter` pauses, and `⌘K` has all controls and `Show Details` for the full Now Playing view.
+- If several recordings fit, nothing plays yet. A screen opens with their covers side by side. Go to one with the arrow keys and press `Enter`. If you do not mind which one, say "any recording".
+- These screens belong to `Now Playing` and `Search Roon`. If you turn one of these commands off, the answer tells you the same in words.
 - With Raycast's setting `AI > Permissions` on `Auto`, music can start without a question. If you want to confirm first, choose `Ask`.
-- For the covers, the AI also gets their addresses in your network. The pictures themselves are not sent.
 - Only what was found in Roon is played, and only in the zone that is named. If that recording or zone is gone by then, nothing plays.
-- If the zone is muted, the answer says so.
+- If the zone is muted, the screen and the answer say so.
 - The AI is told to ask when nothing fits, or when it is not clear which room you mean.
 - It cannot add to the queue, move music to another zone or change playlists.
 
@@ -181,7 +181,8 @@ The authorization token is saved in Raycast's LocalStorage.
 | `src/music.ts` | Finds an album, playlist or station again and plays it, for Quicklinks and the AI |
 | `src/components/create-quicklink.tsx` | The action that creates a Quicklink |
 | `src/tools/`, `src/ai.ts` | Tools for Raycast AI, one file per tool, and what they share |
-| `src/choices.ts` | Remembers what the cards in an AI answer can play |
+| `src/components/choose-music.tsx`, `src/screens.ts` | The screen to choose a recording, and what the AI tools hand over to a screen |
+| `src/picture.ts`, `src/use-covers.ts` | Draw the pictures on these screens from a cover and its text |
 | `ai.yaml` | Instructions and evals for Raycast AI |
 | `src/connect.tsx` | Command for the first authorization |
 | `src/use-roon.ts` | Connection state for the views and the widget |

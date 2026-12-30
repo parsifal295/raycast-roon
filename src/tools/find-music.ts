@@ -2,6 +2,7 @@ import { advised, describeZones, idOf, inList, saveShown } from "../ai";
 import { itemId, plain } from "../browse";
 import { type Choice, type Kind, listMusic } from "../music";
 import { withRoonForAI } from "../run";
+import { COVER_SIZE } from "../screens";
 
 const MOST = 15;
 
@@ -35,8 +36,7 @@ export default async function findMusic({ kind, query }: Input) {
         ...item,
         id: idOf(item),
         cover: item.image && roon.imageUrl(item.image, 256),
-        // The chat shows a cover as large as its file.
-        thumbnail: item.image && roon.imageUrl(item.image, 96),
+        large: item.image && roon.imageUrl(item.image, COVER_SIZE),
         alike: all.filter((other) => itemId(other) === itemId(item)).length,
       }));
       // A second search that finds nothing must not take away what the user may choose from.
@@ -62,12 +62,12 @@ function notesOn(kind: Kind, all: Choice[], shown: Choice[], { fitting, only, no
   // Models offer all of them when they read both.
   if (clear.length > 1 && !only) {
     notes.push(
-      'If more than one of these fits everything that the user named, call offer-music with the ids of all of those. Do not pick one yourself, and do not ask in words or with another tool, because only its cards show the covers. Only if the user said that any of them will do, as with "any recording", play the first that fits and offer nothing.',
+      'If more than one of these fits everything that the user named, call offer-music with the ids of all of those. Do not pick one yourself, and do not ask in words or with another tool, because only its screen shows the covers. Only if the user said that any of them will do, as with "any recording", play the first that fits and offer nothing.',
     );
   }
   if (!only && fitting.some(({ copy }) => copy)) {
     notes.push(
-      "Some of these read the same, but are different recordings or editions. If they fit, offer all of those, because the cards show their covers.",
+      "Some of these read the same, but are different recordings or editions. If they fit, offer all of those, because the screen shows their covers.",
     );
   }
   if (namesakes.length) {

@@ -96,8 +96,8 @@ export async function describeZones({ zones }: Roon) {
   return { zones: described, notes };
 }
 
-// A result of find-music with what the AI does not get from it: the addresses of its cover, and how many read the same.
-export type Shown = Choice & { id: string; cover?: string; thumbnail?: string; alike: number };
+// A result of find-music with what the AI does not get from it: the addresses of its cover in two sizes, and how many read the same.
+export type Shown = Choice & { id: string; cover?: string; large?: string; alike: number };
 
 // Made from all that is known of a recording, so that it means the same one whatever is searched for in between.
 export const idOf = (item: Choice) =>
@@ -106,7 +106,7 @@ export const idOf = (item: Choice) =>
     .digest("hex")
     .slice(0, 6);
 
-// On a card, for what has a line below its title that says nothing about what plays.
+// On a screen, for what has a line below its title that says nothing about what plays.
 export const ABOUT: Partial<Record<Kind, string>> = { artist: "Shuffled", station: "Live Radio" };
 
 const key = (kind: Kind) => `found-${kind}`;

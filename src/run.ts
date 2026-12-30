@@ -52,6 +52,14 @@ export const refreshMenuBar = () =>
 // Raycast refuses to open a command that the user has turned off.
 export const open = (name: string) => launchCommand({ name, type: LaunchType.UserInitiated }).catch(showFailure);
 
+// Opens a screen from a tool of the AI and hands over what it shows. Raycast refuses that for a command that is turned off,
+// and then the answer has to say it in words.
+export const showScreen = (name: string, context: object) =>
+  launchCommand({ name, type: LaunchType.UserInitiated, context }).then(
+    () => true,
+    () => false,
+  );
+
 type ZoneTask = (roon: Roon, zone: Zone) => Promise<string>;
 
 // Runs a task in the zone that a Quicklink or the AI asks for and in no other, or else in the current one.

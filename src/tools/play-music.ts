@@ -1,7 +1,9 @@
 import type { Tool } from "@raycast/api";
-import { ABOUT, advised, inRoom, knownZone, loadShown, type Shown } from "../ai";
+import { ABOUT, advised, inRoom, knownZone, loadShown } from "../ai";
 import { type Kind, play } from "../music";
-import { escapeMarkdown, type Zone } from "../view";
+import { showScreen } from "../run";
+import { COVER_SIZE, type Started } from "../screens";
+import { savedZone } from "../view";
 import { isSilent } from "../volume";
 
 type Input = {
@@ -17,35 +19,26 @@ type Input = {
   zone: string;
 };
 
-// Raycast can approve this tool without asking, and then the user sees no confirmation. So the answer shows what plays.
-// The chat centers a cover in its column and stretches the table to the full width. In the last column the space that is
-// left over does not come between the text and the edge. The cover is as large as its file, because the chat takes no size.
-function cardOf({ kind, title, subtitle }: Shown, zone: Zone, cover?: string) {
-  const room = `${escapeMarkdown(zone.display_name)}${isSilent(zone) ? "<br>`Muted`" : ""}`;
-  const rows = [
-    [escapeMarkdown(title), "Zone", ""],
-    ["---", "---", "---"],
-    [escapeMarkdown(ABOUT[kind] ?? subtitle ?? ""), room, `![](${cover})`],
-  ];
-  return rows.map((row) => `| ${(cover ? row : row.slice(0, 2)).join(" | ")} |`).join("\n");
-}
-
 /** Plays a result of find-music now, in place of what plays in that zone. */
 export default async function playMusic({ zone, ...wanted }: Input) {
   return advised(async () => {
     const music = await loadShown(wanted);
-    let card = "";
+    let started: Started | undefined;
     let isMuted = false;
-    const message = await inRoom((roon, target) => {
-      card = cardOf(music, target, music.image && roon.imageUrl(music.image, 112));
+    const message = await inRoom(async (roon, target) => {
+      const played = await play(roon, target, music);
+      const { kind, title, subtitle, image } = music;
+      const cover = image && roon.imageUrl(image, COVER_SIZE);
+      started = { title, about: ABOUT[kind] ?? subtitle, cover, zone: savedZone(target) };
       isMuted = isSilent(target);
-      return play(roon, target, music);
+      return played;
     }, zone);
-    const notes = [
-      "Begin the answer with the text of card exactly as it is, not in a code block. It shows the title, the artist and the zone, so do not repeat them. If there is nothing else to tell, add nothing.",
-    ];
+    // Raycast can approve this tool without asking, and then the user has seen nothing of what plays.
+    const isShown = await showScreen("now-playing", { started });
+    const seen = isShown ? "The user sees what plays on a screen that has just opened. " : "";
+    const notes = [`${seen}Answer with one short sentence that names the zone.`];
     if (isMuted) notes.push("This zone is muted, so tell the user that nothing is heard until it is unmuted.");
-    return { message, card, notes };
+    return { message, notes };
   });
 }
 

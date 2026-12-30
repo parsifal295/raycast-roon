@@ -21,9 +21,14 @@ async function bundleTools() {
     raycast,
     `const saved = new Map();
      module.exports = {
-       saved, LaunchType: {}, Toast: { Style: {} },
+       saved, LaunchType: { UserInitiated: "userInitiated" }, Toast: { Style: {} },
        environment: { supportPath: "/nowhere", assetsPath: ${JSON.stringify(resolve("assets"))}, extensionName: "roon" },
-       launchCommand: async () => {},
+       opened: [],
+       launchCommand: async ({ name, type, context }) => {
+         if (type !== "userInitiated") return;
+         if (module.exports.opened.isOff) throw new Error("This command is turned off");
+         module.exports.opened.push({ name, ...context });
+       },
        LocalStorage: { getItem: async (key) => saved.get(key), setItem: async (key, value) => void saved.set(key, value) },
      };`,
   );
@@ -41,8 +46,7 @@ async function bundleTools() {
   writeFileSync(
     entry,
     `${names.map((name) => `export * as ${name.replace("-", "_")} from ${JSON.stringify(resolve(`src/tools/${name}.ts`))};`).join("\n")}
-     export * as choices from ${JSON.stringify(resolve("src/choices.ts"))};
-     export { saved } from "@raycast/api";
+     export { opened, saved } from "@raycast/api";
      export { connection } from ${JSON.stringify(connection)};`,
   );
   await require("esbuild").build({
@@ -57,7 +61,7 @@ async function bundleTools() {
   });
   return require(bundle);
 }
-const { saved, connection, ...modules } = await bundleTools();
+const { opened, saved, connection, ...modules } = await bundleTools();
 // Raycast hands results over as JSON.
 const asJson = (value: unknown) => value && JSON.parse(JSON.stringify(value));
 const call = async (name: string, input: object = {}) => asJson(await modules[name.replace("-", "_")].default(input));
@@ -123,7 +127,7 @@ function connect(zones: Zone[], albums: Row[] = [], playlists: Row[] = [], track
   });
   connection.roon = {
     zones,
-    imageUrl: (key: string, size: number) => `http://roon/${key}${size === 96 ? "-small" : ""}`,
+    imageUrl: (key: string, size: number) => `http://roon/${key}@${size}`,
     control: async ({ display_name }: Zone, command: string) => void done.push(`${command} ${display_name}`),
     stepVolume: async ({ display_name }: Output, steps: number) => void done.push(`${display_name} ${steps}`),
     setVolume: async ({ display_name }: Output, value: number) => void done.push(`${display_name} to ${value}`),
@@ -159,6 +163,8 @@ function connect(zones: Zone[], albums: Row[] = [], playlists: Row[] = [], track
 
 beforeEach(() => {
   saved.clear();
+  opened.length = 0;
+  opened.isOff = false;
   done = [];
   connection.count = 0;
   connection.error = undefined;
@@ -178,7 +184,7 @@ test("asks with the cover and the room, and plays exactly that album there", asy
   const connections = connection.count;
   assert.deepEqual(await card("play-music", input), {
     message: "Play this album in **Living Room**?",
-    image: "http://roon/bernstein",
+    image: "http://roon/bernstein@256",
     info: [
       { name: "Title", value: resurrection },
       { name: "Artist", value: "Leonard Bernstein" },
@@ -187,13 +193,19 @@ test("asks with the cover and the room, and plays exactly that album there", asy
     ],
   });
   assert.equal(connection.count, connections, "a card takes no connection");
-  const { message, card: shown, notes } = await call("play-music", input);
+  assert.equal(opened.length, 0);
+  const { message, notes } = await call("play-music", input);
   assert.equal(message, "Playing Mahler: Symphony No. 2… in Living Room");
-  assert.match(
-    shown,
-    /^\| Mahler: .* \| Zone \| .*\n\| Leonard Bernstein \| Living Room \| !\[\]\(http:\/\/roon\/bernstein\) \|$/s,
-  );
-  assert.equal(notes.length, 1);
+  assert.deepEqual(notes, [
+    "The user sees what plays on a screen that has just opened. Answer with one short sentence that names the zone.",
+  ]);
+  const place = { name: "Living Room", output: "o-Living Room" };
+  assert.deepEqual(asJson(opened), [
+    {
+      name: "now-playing",
+      started: { title: resurrection, about: "Leonard Bernstein", cover: "http://roon/bernstein@600", zone: place },
+    },
+  ]);
   assert.deepEqual(done, ["bernstein in z-Living Room"]);
 });
 
@@ -204,27 +216,28 @@ test("says that nothing is heard in a muted room", async () => {
   const room = async (name: string) => (await card("play-music", { ...input, zone: name })).info[2].value;
   assert.equal(await room("Study"), "Study (muted)");
   const muted = await call("play-music", input);
-  assert.match(muted.card, /\| Study<br>`Muted` \|/);
   assert.match(muted.notes[1], /^This zone is muted, so tell the user /);
   // The other output of this group is heard.
   assert.equal(await room("Both"), "Both");
   const heard = await call("play-music", { ...input, zone: "Both" });
-  assert.match(heard.card, /\| Both \|/);
   assert.equal(heard.notes.length, 1);
 });
 
-test("shows what plays on a card that no title can break, also without a cover", async () => {
-  const lists = [row("Jazz", "97 Tracks"), row("Radio Swiss Classic")];
-  connect(quiet, [row("Live | *Best* <of>", "Ada Berg", "x")], lists);
-  const shown = async (query: string, kind: string) =>
-    (await call("play-music", { ...(await pick(query, 0, kind)), zone: "Study" })).card.split("\n");
-  assert.deepEqual(await shown("live", "album"), [
-    "| Live &#124; &#42;Best&#42; &#60;of&#62; | Zone |  |",
-    "| --- | --- | --- |",
-    "| Ada Berg | Study | ![](http://roon/x) |",
-  ]);
-  assert.deepEqual(await shown("jazz", "playlist"), ["| Jazz | Zone |", "| --- | --- |", "| 97 Tracks | Study |"]);
-  assert.equal((await shown("swiss", "station")).at(-1), "| Live Radio | Study |");
+test("shows what it says about the kind of music, and says it in words when the screen is turned off", async () => {
+  connect(quiet, [], [row("Jazz", "97 Tracks"), row("Radio Swiss Classic")]);
+  const jazz = { ...(await pick("jazz", 0, "playlist")), zone: "Study" };
+  await call("play-music", jazz);
+  await call("play-music", { ...(await pick("swiss", 0, "station")), zone: "Study" });
+  assert.deepEqual(
+    asJson(opened).map(({ started: { title, about, cover } }: any) => [title, about, cover]),
+    [
+      ["Jazz", "97 Tracks", undefined],
+      ["Radio Swiss Classic", "Live Radio", undefined],
+    ],
+  );
+  opened.isOff = true;
+  assert.deepEqual((await call("play-music", jazz)).notes, ["Answer with one short sentence that names the zone."]);
+  assert.deepEqual(done, ["Jazz in z-Study", "Radio Swiss Classic in z-Study", "Jazz in z-Study"]);
 });
 
 test("tells recordings that read the same apart by an id", async () => {
@@ -232,15 +245,15 @@ test("tells recordings that read the same apart by an id", async () => {
   const { results, notes } = await find("Kind of Blue");
   assert.equal(new Set(results.map(({ id }: { id: string }) => id)).size, 3);
   assert.equal(notes.length, 3);
-  assert.match(notes[1], /^Some of these read the same, but are different recordings .* show their covers\.$/);
+  assert.match(notes[1], /^Some of these read the same, but are different recordings .* shows their covers\.$/);
   const [first, piano, other] = results.map((result: object) => ({ kind: "album", ...result, zone: "Study" }));
   const matches = async (input: object) => {
     const { image, info } = await card("play-music", input);
     return [image, info.at(-1).value];
   };
-  assert.deepEqual(await matches(first), ["http://roon/a", "1 of 2 with this title and artist"]);
-  assert.deepEqual(await matches(other), ["http://roon/b", "2 of 2 with this title and artist"]);
-  assert.deepEqual(await matches(piano), ["http://roon/p", undefined]);
+  assert.deepEqual(await matches(first), ["http://roon/a@256", "1 of 2 with this title and artist"]);
+  assert.deepEqual(await matches(other), ["http://roon/b@256", "2 of 2 with this title and artist"]);
+  assert.deepEqual(await matches(piano), ["http://roon/p@256", undefined]);
   for (const input of [first, other]) assert.equal((await call("play-music", input)).notes.length, 1);
   assert.deepEqual(done, ["a in z-Study", "b in z-Study"]);
   // The AI has mixed up two results, or made up an id.
@@ -254,84 +267,53 @@ test("tells recordings that read the same apart by an id", async () => {
   }
 });
 
-const linksOf = (text: string) =>
-  [...text.matchAll(/\[([^\]]+)\]\((raycast:[^)\s]+)\)/g)].map(([, name, url]) => {
-    const { pathname, searchParams } = new URL(url);
-    return { name, command: pathname.split("/").at(-1), query: Object.fromEntries(searchParams) };
-  });
-
-test("offers what fits on cards, each with a link that plays exactly that one", async () => {
-  connect(quiet, [blue("a"), blue("b"), row("Live | *Best*", "Miles Davis", "c"), blue("d")]);
+test("offers what fits on a screen, with all that plays exactly that one", async () => {
+  connect(quiet, [blue("a"), blue("b"), row("Live", "Miles Davis", "c"), blue("d")]);
   const { results } = await find("Kind of Blue");
   const ids = results.map(({ id }: { id: string }) => id);
   const connections = connection.count;
-  const two = await call("offer-music", { kind: "album", ids: [ids[1], ids[0], ids[1]], zone: "study" });
-  assert.equal(connection.count, connections, "cards take no connection");
-  const [covers, , names, plays, ...more] = two.card.split("\n");
-  assert.equal(covers, "| ![](http://roon/b-small) | ![](http://roon/a-small) |");
-  assert.equal(names, "| **1. Kind of Blue**<br>Miles Davis | **2. Kind of Blue**<br>Miles Davis |");
-  assert.deepEqual(more, []);
-  assert.deepEqual(two.choices, [
+  const { choices, notes } = await call("offer-music", {
+    kind: "album",
+    ids: [ids[1], ids[0], ids[1]],
+    zone: "study",
+  });
+  assert.equal(connection.count, connections, "the offer takes no connection");
+  assert.deepEqual(choices, [
     { number: 1, id: ids[1], title: "Kind of Blue", subtitle: "Miles Davis" },
     { number: 2, id: ids[0], title: "Kind of Blue", subtitle: "Miles Davis" },
   ]);
-  assert.equal(two.notes.length, 2);
-  assert.match(two.notes[0], /^Nothing plays yet\. .* play one of them in Study, the user can type its number \(1–2\)/);
-  const links = linksOf(plays);
-  assert.deepEqual(
-    links.map(({ name, command }) => [name, command]),
-    [
-      ["Play", "play-quicklink"],
-      ["Play", "play-quicklink"],
-    ],
-  );
-  const chosen = links.map(({ query }) => JSON.parse(saved.get("choices"))[JSON.parse(query.context).choice]);
+  assert.equal(notes.length, 2);
+  assert.match(notes[0], /^Nothing plays yet\. The user chooses on a screen .* it plays in Study\. /);
   const same = { kind: "album", title: "Kind of Blue", subtitle: "Miles Davis", search: "Kind of Blue" };
-  const where = { zone: { name: "Study", output: "o-Study" }, outputs: ["o-Study"] };
-  assert.deepEqual(chosen, [
-    { ...same, image: "b", ...where },
-    { ...same, image: "a", ...where },
-  ]);
+  const about = "Miles Davis";
+  const items = [
+    { ...same, image: "b", about, cover: "http://roon/b@600" },
+    { ...same, image: "a", about, cover: "http://roon/a@600" },
+  ];
+  assert.deepEqual(asJson(opened), [{ name: "search", offer: { zone: { name: "Study", output: "o-Study" }, items } }]);
 
-  // More than fit side by side.
-  const all = await call("offer-music", { kind: "album", ids, zone: "Study" });
-  assert.equal(all.choices.length, 3);
-  assert.match(all.card, /\*\*3\. Live &#124; &#42;Best&#42;\*\*/);
-  // The note must not lead to a single one, which is refused as no choice.
-  const [, more1, more2] = all.notes[2].match(/^1 more fit, .* call offer-music with (\w{6}) and (\w{6})\.$/);
-  assert.deepEqual([more1, more2], [ids[2], ids[3]]);
-  assert.equal((await call("offer-music", { kind: "album", ids: [more1, more2], zone: "Study" })).choices.length, 2);
-  assert.equal(linksOf(all.card).length, 3, "Search Roon would play in another room");
-  const here = linksOf((await call("offer-music", { kind: "album", ids, zone: "Kitchen" })).card);
-  assert.deepEqual(here.at(-1), {
-    name: "Show all in Search Roon",
-    command: "search",
-    query: { fallbackText: "Kind of Blue" },
-  });
-  await find("Kind (of");
-  const odd = linksOf((await call("offer-music", { kind: "album", ids, zone: "Kitchen" })).card).at(-1);
-  assert.deepEqual(odd?.query, { fallbackText: "Kind (of" });
+  // All of them, because the screen can scroll.
+  assert.equal((await call("offer-music", { kind: "album", ids, zone: "Study" })).choices.length, 4);
+  assert.equal(opened[1].offer.items.length, 4);
+  opened.isOff = true;
+  const told = await call("offer-music", { kind: "album", ids, zone: "Study" });
+  assert.match(told.notes[0], /^Nothing plays yet, and Raycast could not open .* List choices .* to play in Study\.$/);
   assert.deepEqual(done, []);
 });
 
-test("keeps the newest choices, whatever their ids look like", async () => {
-  const links = Array.from({ length: 400 }, (_, index) => ({ kind: "album", title: `${index}` }));
-  for (const link of links) {
-    const before = Object.values(JSON.parse(saved.get("choices") ?? "{}"));
-    await modules.choices.saveChoices([link]);
-    assert.deepEqual(Object.values(JSON.parse(saved.get("choices"))), [...before, link].slice(-60));
-  }
-});
-
 test("offers playlists without covers, and nothing that was not found", async () => {
-  connect(quiet, [blue("a")], [row("Jazz", "97 Tracks"), row("Jazz Piano", "9 Tracks")]);
+  const playlists = [row("Jazz", "97 Tracks"), row("Jazz Piano", "9 Tracks")];
+  connect(quiet, [blue("a")], playlists);
   const [jazz, piano] = (await find("jazz", "playlist")).results;
-  const { card: shown, notes } = await call("offer-music", {
-    kind: "playlist",
-    ids: [jazz.id, piano.id],
-    zone: "Study",
-  });
-  assert.match(shown, /^\| 1\. Jazz \| 2\. Jazz Piano \|\n\| --- \| --- \|\n\| 97 Tracks \| 9 Tracks \|\n\| \[Play\]/);
+  const both = { kind: "playlist", ids: [jazz.id, piano.id], zone: "Study" };
+  const { notes } = await call("offer-music", both);
+  assert.deepEqual(
+    asJson(opened[0].offer.items).map(({ about, cover }: any) => [about, cover]),
+    [
+      ["97 Tracks", undefined],
+      ["9 Tracks", undefined],
+    ],
+  );
   assert.doesNotMatch(notes[0], /muted/);
   const offer = (ids: string[], zone = "Study") => said(call("offer-music", { kind: "playlist", ids, zone }));
   assert.match(
@@ -342,22 +324,18 @@ test("offers playlists without covers, and nothing that was not found", async ()
     await offer([jazz.id, "1"]),
     /^Nothing was shown\. The id "1" is not .* returned last\. Call find-music again/,
   );
-  assert.match(await offer([jazz.id, piano.id], "Garage"), /^Garage was not there when Roon was last asked\./);
-  const [{ volume, ...rest }] = [study];
-  connect(
-    [zone("Study", "stopped", [{ ...rest, volume: { ...volume!, is_muted: true } }])],
-    [],
-    [row("Jazz", "97 Tracks"), row("Jazz Piano", "9 Tracks")],
-  );
+  assert.match(await offer(both.ids, "Garage"), /^Garage was not there when Roon was last asked\./);
+  assert.equal(opened.length, 1);
+  const { volume, ...rest } = study;
+  connect([zone("Study", "stopped", [{ ...rest, volume: { ...volume!, is_muted: true } }])], [], playlists);
   await find("jazz", "playlist");
-  const muted = await call("offer-music", { kind: "playlist", ids: [jazz.id, piano.id], zone: "Study" });
-  assert.match(muted.notes[0], / in Study, which is muted, the user can /);
+  assert.match((await call("offer-music", both)).notes[0], / it plays in Study, which is muted\. /);
 });
 
-test("never plays another recording than the one on the card, whatever is searched for in between", async () => {
+test("never plays another recording than the one that was shown, whatever is searched for in between", async () => {
   connect(quiet, [blue("a"), blue("b")]);
   const first = { ...(await pick("Kind of Blue")), zone: "Study" };
-  assert.equal((await card("play-music", first)).image, "http://roon/a");
+  assert.equal((await card("play-music", first)).image, "http://roon/a@256");
   // Another text lists them the other way round.
   connect(quiet, [blue("b"), blue("a")]);
   await find("Miles Davis");
