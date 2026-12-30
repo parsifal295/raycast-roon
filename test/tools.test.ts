@@ -205,7 +205,7 @@ test("asks with the cover and the room, and plays exactly that album there", asy
   assert.deepEqual(asJson(opened), [
     {
       name: "now-playing",
-      started: { title: resurrection, about: "Leonard Bernstein", cover: "http://roon/bernstein@600", zone: place },
+      started: { title: resurrection, about: "Leonard Bernstein", cover: "http://roon/bernstein@440", zone: place },
     },
   ]);
   assert.deepEqual(done, ["bernstein in z-Living Room"]);
@@ -310,8 +310,8 @@ test("offers what fits on a screen, with all that plays exactly that one", async
   const same = { kind: "album", title: "Kind of Blue", subtitle: "Miles Davis", search: "Kind of Blue" };
   const about = "Miles Davis";
   const items = [
-    { ...same, image: "b", about, cover: "http://roon/b@600" },
-    { ...same, image: "a", about, cover: "http://roon/a@600" },
+    { ...same, image: "b", about, cover: "http://roon/b@440" },
+    { ...same, image: "a", about, cover: "http://roon/a@440" },
   ];
   const room = { zone: { name: "Study", output: "o-Study" }, isMuted: false };
   assert.deepEqual(asJson(opened), [{ name: "search", offer: { ...room, items } }]);

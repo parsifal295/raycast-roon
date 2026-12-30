@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Icon, List, showToast, Toast } from "@raycast/api";
+import { Action, ActionPanel, Grid, Icon, List, showToast, Toast } from "@raycast/api";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   type BrowseApi,
@@ -13,12 +13,13 @@ import {
   searcher,
 } from "../browse";
 import { findCovers, type LibraryPictures, libraryPictures } from "../covers";
-import { iconFor, isService } from "../icons";
-import { linkable } from "../music";
+import { iconFor, isService, tileFor } from "../icons";
+import { isAlbumList, linkable } from "../music";
 import type { Roon } from "../roon";
 import { explain, showFailure } from "../run";
 import { useRoon } from "../use-roon";
 import { noZone } from "../view";
+import { ToggleCovers, useHasCovers } from "./album-view";
 import { CreateQuicklink } from "./create-quicklink";
 import { MoreActions } from "./more-actions";
 import { NotConnected } from "./not-connected";
@@ -281,6 +282,9 @@ function LevelView(props: {
     }
   };
 
+  const isAlbums = useMemo(() => !onQuery && isAlbumList(items), [items]);
+  const hasCovers = useHasCovers() && isAlbums;
+
   const actionsFor = (item: BrowseItem) => {
     const isAction = item.hint === "action";
     const playNow = (
@@ -321,7 +325,8 @@ function LevelView(props: {
       item.hint === "action_list" || item.image_key ? (
         <MoreActions key="more" onAction={(name, done) => play(item, name, done)} />
       ) : null;
-    return item.hint === "action_list" ? [playNow, open, more, link] : [open, playNow, more, link];
+    const view = isAlbums ? <ToggleCovers key="view" /> : null;
+    return item.hint === "action_list" ? [playNow, open, more, link, view] : [open, playNow, more, link, view];
   };
 
   // Search has its own command, so entries that ask for text are left out.
@@ -332,34 +337,92 @@ function LevelView(props: {
   const shown = found.slice(0, visible);
   const isEmpty = !!list && !items.length && !isLoading;
   const hasNoAlbums = list?.subtitle === "0 Albums";
-  return (
-    <List
-      isLoading={!isOffline && (isLoading || isTyping)}
-      navigationTitle={title}
-      searchBarPlaceholder={placeholder}
-      searchBarAccessory={shared && <ZoneDropdown current={shared.current} />}
-      filtering={false}
-      onSearchTextChange={
-        onQuery ??
-        ((text) => {
-          setFilter(text);
-          setVisible(PAGE);
-        })
+  const view = {
+    isLoading: !isOffline && (isLoading || isTyping),
+    navigationTitle: title,
+    searchBarPlaceholder: placeholder,
+    searchBarAccessory: shared && <ZoneDropdown current={shared.current} />,
+    filtering: false,
+    onSearchTextChange:
+      onQuery ??
+      ((text: string) => {
+        setFilter(text);
+        setVisible(PAGE);
+      }),
+    throttle: !!onQuery,
+    pagination: {
+      pageSize: PAGE,
+      hasMore: visible < found.length || (!filter.trim() && !isComplete),
+      onLoadMore: loadMore,
+    },
+  };
+  const rows = shown.map((item, index) => ({
+    // Not the item key, which changes when the list is loaded again, and the selection would go back to the top.
+    key: `${itemId(item)}-${index}`,
+    item,
+    // The albums of an artist all name that artist again.
+    subtitle: item.subtitle === list?.title ? undefined : (item.subtitle ?? undefined),
+    actions: item.item_key ? <ActionPanel>{actionsFor(item)}</ActionPanel> : undefined,
+  }));
+  const nothing = isOffline ? (
+    <NotConnected />
+  ) : failure && !isLoading && !isTyping ? (
+    <List.EmptyView
+      icon={Icon.Warning}
+      title="Could Not Load"
+      description={failure}
+      actions={
+        <ActionPanel>
+          <Action title="Try Again" icon={Icon.ArrowClockwise} onAction={retry} />
+        </ActionPanel>
       }
-      throttle={!!onQuery}
-      pagination={{
-        pageSize: PAGE,
-        hasMore: visible < found.length || (!filter.trim() && !isComplete),
-        onLoadMore: loadMore,
-      }}
-    >
-      {shown.map((item, index) => (
+    />
+  ) : (
+    <List.EmptyView
+      icon={Icon.MagnifyingGlass}
+      title={
+        onQuery && !query && !isTyping
+          ? "Search Roon"
+          : isLoading || isTyping
+            ? onQuery
+              ? "Searching"
+              : "Loading"
+            : isEmpty && empty
+              ? empty.title
+              : "Nothing Found"
+      }
+      description={isEmpty ? empty?.description : undefined}
+    />
+  );
+
+  // Raycast keeps the typed text when one takes the place of the other.
+  if (hasCovers) {
+    return (
+      <Grid {...view} columns={5} fit={Grid.Fit.Fill}>
+        {rows.map(({ key, item, subtitle, actions }) => (
+          <Grid.Item
+            key={key}
+            title={item.title}
+            subtitle={subtitle}
+            // A tile cuts long titles off.
+            content={{
+              value: tileFor(item, shared!.imageUrl),
+              tooltip: [item.title, item.subtitle].filter(Boolean).join("\n"),
+            }}
+            actions={actions}
+          />
+        ))}
+        {nothing}
+      </Grid>
+    );
+  }
+  return (
+    <List {...view}>
+      {rows.map(({ key, item, subtitle, actions }) => (
         <List.Item
-          // Not the item key, which changes when the list is loaded again, and the selection would go back to the top.
-          key={`${itemId(item)}-${index}`}
+          key={key}
           title={item.title}
-          // The albums of an artist all name that artist again.
-          subtitle={item.subtitle === list?.title ? undefined : (item.subtitle ?? undefined)}
+          subtitle={subtitle}
           accessories={hasNoAlbums ? [{ text: "No albums in your library" }] : undefined}
           icon={iconFor(
             { ...item, image_key: item.image_key ?? covers.get(itemId(item)) },
@@ -367,39 +430,10 @@ function LevelView(props: {
             shared!.imageUrl,
             inService,
           )}
-          actions={item.item_key ? <ActionPanel>{actionsFor(item)}</ActionPanel> : undefined}
+          actions={actions}
         />
       ))}
-      {isOffline ? (
-        <NotConnected />
-      ) : failure && !isLoading && !isTyping ? (
-        <List.EmptyView
-          icon={Icon.Warning}
-          title="Could Not Load"
-          description={failure}
-          actions={
-            <ActionPanel>
-              <Action title="Try Again" icon={Icon.ArrowClockwise} onAction={retry} />
-            </ActionPanel>
-          }
-        />
-      ) : (
-        <List.EmptyView
-          icon={Icon.MagnifyingGlass}
-          title={
-            onQuery && !query && !isTyping
-              ? "Search Roon"
-              : isLoading || isTyping
-                ? onQuery
-                  ? "Searching"
-                  : "Loading"
-                : isEmpty && empty
-                  ? empty.title
-                  : "Nothing Found"
-          }
-          description={isEmpty ? empty?.description : undefined}
-        />
-      )}
+      {nothing}
     </List>
   );
 }

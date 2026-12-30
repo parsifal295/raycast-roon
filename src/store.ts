@@ -36,6 +36,11 @@ const RECENT_KEY = "recent-zone";
 export const loadRecent = () => readZone(RECENT_KEY);
 export const saveRecent = (zone: RecentZone) => LocalStorage.setItem(RECENT_KEY, JSON.stringify(zone));
 
+const ALBUM_VIEW_KEY = "album-view";
+export const loadHasCovers = async () => (await LocalStorage.getItem<string>(ALBUM_VIEW_KEY)) === "covers";
+export const saveHasCovers = (hasCovers: boolean) =>
+  LocalStorage.setItem(ALBUM_VIEW_KEY, hasCovers ? "covers" : "list");
+
 const TURN_FILE = join(environment.supportPath, "turn.json");
 
 // A file, because it has to be read and written at once. An entry expires, since Raycast may end a command any time.

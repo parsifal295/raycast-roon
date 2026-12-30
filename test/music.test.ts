@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import type { BrowseApi, BrowseItem, Hierarchy } from "../src/browse.ts";
-import { linkable, listMusic, type Music, play, readLink } from "../src/music.ts";
+import { isAlbumList, linkable, listMusic, type Music, play, readLink } from "../src/music.ts";
 import { control } from "../src/playback.ts";
 import { describeZone, findZone, shorten, type Zone } from "../src/view.ts";
 import { mute, setVolume } from "../src/volume.ts";
@@ -461,4 +461,26 @@ test("uses the zone that is asked for or none, and remembers it only when someth
     ],
   );
   assert.deepEqual(shown, []);
+});
+
+test("knows a list of albums by what is in it, because Roon names it after an artist or an editor", () => {
+  const album = row("Home", "Kian Soltani / Aaron Pilsan", "a");
+  const all = (title: string) => row(title, undefined, undefined, "action_list");
+  const isAlbums = (...items: BrowseItem[]) => isAlbumList(items);
+  assert.ok(isAlbums(album));
+  assert.ok(isAlbums(all("Play Artist"), album, row("19", "Adele", "b")));
+  assert.ok(isAlbums(album, row("Demo", "Ada Berg")), "one without a cover is an album too");
+  // Each as Roon lists it.
+  for (const items of [
+    [],
+    [all("Play Artist")],
+    [row("Aaron Pilsan", "1 Album", "a"), row("Adele", "4 Albums", "b")],
+    [row("Favorite", undefined, "a")],
+    [album, row("Artists", "23 Results"), row("Albums", "56 Results")],
+    [all("Play Genre"), row("Artists"), row("Albums"), row("Hard Bop", "13 Artists, 9 Albums")],
+    [all("Play Composer"), row("Symphony No. 5 in C sharp minor", "Gustav Mahler")],
+    [row("Jazz for Sleep", "97 Tracks")],
+    [all("Play Album"), row("1. Daydreamer", "Adele", "a", "action_list")],
+  ])
+    assert.ok(!isAlbumList(items), items.map((item) => item.title).join());
 });

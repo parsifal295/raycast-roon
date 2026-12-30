@@ -8,7 +8,7 @@ const svgOf = (picture: string) => {
   return Buffer.from(data, "base64").toString();
 };
 const cover = "data:image/jpeg;base64,AAAA";
-const playing = { title: 'Live <b> & "Best"', artists: "Ada Berg", album: "Live", zone: "Tom & Ada", isMuted: false };
+const playing = { title: 'Live <b> & "Best"', artists: "Tom & Ada", album: "Live" };
 
 test("draws every name as text, because one wrong sign would leave the whole picture empty", () => {
   const svg = svgOf(playerPicture({ ...playing, movement: "I.\u0000 <Largo>" }, { isDark: false, cover }));
@@ -32,12 +32,11 @@ test("holds a cover once, and shows a note only where there is none", () => {
   );
 });
 
-test("names the album only when it says more, and marks a muted zone", () => {
+test("names the album only when it says more", () => {
   const drawn = (more: object) => svgOf(playerPicture({ ...playing, ...more }, { isDark: false, cover }));
   assert.ok(drawn({}).includes(">Live</p>"));
   assert.ok(!drawn({ album: playing.title }).includes('class="album'));
-  assert.deepEqual(
-    [drawn({}), drawn({ isMuted: true })].map((svg) => svg.includes(">Muted<")),
-    [false, true],
-  );
+  // Live radio can have neither artists nor an album, and then there is no line above an empty space.
+  for (const album of [undefined, playing.title])
+    assert.ok(!drawn({ artists: undefined, album }).includes('class="foot'));
 });

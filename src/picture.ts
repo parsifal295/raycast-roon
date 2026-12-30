@@ -1,10 +1,10 @@
-// The pictures of the screens that open when Raycast AI plays or offers music. Raycast shows an SVG as an image, and
-// WebKit draws the text in it with line breaks. It draws no HTML image inside an SVG, so the covers are SVG images.
+// The pictures of what plays, and of what Raycast AI offers. Raycast shows an SVG as an image, and WebKit draws the text
+// in it with line breaks. It draws no HTML image inside an SVG, so the covers are SVG images.
 
 export type Look = { isDark: boolean; cover?: Cover };
 // A data address, nothing while the cover loads, or null for music that has none.
 export type Cover = string | null;
-type Playing = { title: string; movement?: string; artists?: string; album?: string; zone: string; isMuted: boolean };
+type Playing = { title: string; movement?: string; artists?: string; album?: string };
 type Offered = { number: number; title: string; about?: string };
 
 const escape = (text = "") =>
@@ -13,7 +13,6 @@ const white = (opacity: number) => `rgba(255,255,255,${opacity})`;
 const ink = (opacity: number) => `rgba(17,17,20,${opacity})`;
 
 const NOTE = "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z";
-const SPEAKER = `<rect x="3.5" y="1.8" width="9" height="12.4" rx="1.8"/><circle cx="8" cy="5.2" r=".4"/><circle cx="8" cy="10.2" r="2.2"/>`;
 
 type Frame = {
   width: number;
@@ -26,15 +25,15 @@ type Frame = {
   text: { x: number; y: number; width: number; height: number };
 };
 
-// As wide as the window has room for. The action bar would hide the lower edge of a taller one.
+// As wide as the window has room for beside the panel. The action bar would hide the lower edge of a taller one.
 const PLAYER: Frame = {
-  width: 716,
+  width: 454,
   height: 332,
   radius: 14,
-  cover: { x: 38, y: 36, size: 260, radius: 10 },
+  cover: { x: 24, y: 22, size: 178, radius: 10 },
   blur: 68,
-  scrim: { isDiagonal: true, light: [0.52, 0.68, 0.78], dark: [0.34, 0.52, 0.64] },
-  text: { x: 332, y: 36, width: 346, height: 260 },
+  scrim: { isDiagonal: true, light: [0.5, 0.68, 0.8], dark: [0.32, 0.52, 0.66] },
+  text: { x: 24, y: 22, width: 406, height: 290 },
 };
 const TILE: Frame = {
   width: 228,
@@ -88,27 +87,26 @@ ${style}
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
 }
 
-/** What plays, beside its cover. */
-export function playerPicture({ title, movement, artists, album, zone, isMuted }: Playing, look: Look) {
+/** What plays: its name beside the cover, and all its artists below. */
+export function playerPicture({ title, movement = "", artists, album }: Playing, look: Look) {
   const tone = look.isDark ? white : ink;
-  // A whole work with its key and number has to fit beside a cover, together with the movement and all its artists.
-  const length = title.length + (movement?.length ?? 0);
-  const size = length > 130 ? 20 : length > 85 ? 23 : 28;
+  // Sizes at which the names of nearly all of 7000 tracks, most of them classical, fit without being cut.
+  const length = title.length + movement.length;
+  const size = length > 130 ? 14 : length > 90 ? 16.5 : 19;
+  const small = (artists?.length ?? 0) > 160 ? 11 : 13;
+  const { size: cover } = PLAYER.cover;
+  const record = album === title ? undefined : album;
   return draw(
     PLAYER,
     look,
-    `.main{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:9px}
-h1{font-size:${size}px;font-weight:700;line-height:1.16;letter-spacing:-.022em;-webkit-line-clamp:5}
-h2{font-size:15px;font-weight:600;line-height:1.3;-webkit-line-clamp:2}
-.artists{font-size:15px;line-height:1.4;color:${tone(look.isDark ? 0.82 : 0.72)};-webkit-line-clamp:2}
-.album{font-size:12.5px;line-height:1.38;color:${tone(0.58)};-webkit-line-clamp:1}
-.foot{display:flex;align-items:center;gap:7px;padding-top:12px;border-top:1px solid ${look.isDark ? white(0.18) : ink(0.12)};font-size:12.5px;font-weight:500;color:${tone(0.88)}}
-.zone{-webkit-line-clamp:1}
-.muted{flex:none;margin-left:auto;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:600;background:${look.isDark ? white(0.18) : ink(0.09)}}`,
-    `<div class="main"><h1 class="cut">${escape(title)}</h1>${movement ? `<h2 class="cut">${escape(movement)}</h2>` : ""}${
-      artists ? `<p class="artists cut">${escape(artists)}</p>` : ""
-    }${album && album !== title ? `<p class="album cut">${escape(album)}</p>` : ""}</div>
-<div class="foot"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="${look.isDark ? "#fff" : "#111114"}" stroke-width="1.4">${SPEAKER}</svg><span class="zone cut">${escape(zone)}</span>${isMuted ? '<span class="muted">Muted</span>' : ""}</div>`,
+    `.head{height:${cover}px;margin-left:${cover + 20}px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+h1{font-size:${size}px;font-weight:700;line-height:1.18;letter-spacing:-.024em;-webkit-line-clamp:7}
+h2{flex:none;font-size:${Math.min(13.5, size - 1.5)}px;font-weight:600;line-height:1.28;letter-spacing:-.01em;color:${tone(look.isDark ? 0.86 : 0.8)};-webkit-line-clamp:7}
+.foot{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:5px;margin-top:16px;padding-top:14px;border-top:1px solid ${look.isDark ? white(0.18) : ink(0.12)}}
+.artists{font-size:${small}px;line-height:1.38;color:${tone(look.isDark ? 0.84 : 0.78)};-webkit-line-clamp:${small > 11 ? 3 : 4}}
+.album{flex:none;font-size:11.5px;line-height:1.32;color:${tone(look.isDark ? 0.58 : 0.54)};-webkit-line-clamp:1}`,
+    `<div class="head"><h1 class="cut">${escape(title)}</h1>${movement ? `<h2 class="cut">${escape(movement)}</h2>` : ""}</div>
+${artists || record ? `<div class="foot">${artists ? `<p class="artists cut">${escape(artists)}</p>` : ""}${record ? `<p class="album cut">${escape(record)}</p>` : ""}</div>` : ""}`,
   );
 }
 

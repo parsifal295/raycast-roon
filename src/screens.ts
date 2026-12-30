@@ -6,5 +6,6 @@ export type Started = { title: string; about?: string; cover?: string; zone: Sav
 /** What Search Roon shows in place of a search, when a tool offers a choice. */
 export type Offer = { zone: SavedZone; isMuted?: boolean; items: (Music & { about?: string; cover?: string })[] };
 
-// Sharp on a screen with two pixels per point. One size for both screens, so that a cover stays when the next one opens.
-export const COVER_SIZE = 600;
+// The largest cover is 212 points wide, and a sharp screen has two pixels for each. One size for both screens, so that a
+// cover stays when the next one opens. Now Playing hands it to Raycast every second, so it is no larger.
+export const COVER_SIZE = 440;

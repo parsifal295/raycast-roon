@@ -136,6 +136,16 @@ export function readLink(context?: Partial<Link>): Link | undefined {
 
 const COUNT = /^[\d,.]+ (Album|Artist|Composition|Result|Track)s?\b/;
 
+// Whether a list shows albums, with nothing else than an entry above them that plays all. Roon names some of these lists
+// after an artist or, on a streaming service, after their editors.
+export function isAlbumList(items: BrowseItem[]): boolean {
+  const lists = items.filter((item) => item.hint === "list");
+  return (
+    lists.some((item) => item.image_key && item.subtitle) &&
+    lists.every(({ subtitle, image_key: image }) => (subtitle ? !COUNT.test(subtitle) : !!image))
+  );
+}
+
 // What a Quicklink can be made for. The text is that of the search which shows the item.
 export function linkable(
   { title, subtitle, image_key: image, hint }: BrowseItem,

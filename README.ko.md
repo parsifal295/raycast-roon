@@ -64,6 +64,7 @@ Roon Labs와 관계없는 비공식 확장입니다. Roon은 Roon Labs LLC의 �
 - 목록에서 `Enter`를 누르면 아티스트와 앨범은 열리고 곡은 재생됩니다. 대기열에 추가, 라디오 시작 같은 나머지 동작은 `⌘K`에 있습니다.
 - 앨범과 곡에서는 `⌘⇧N`으로 다음에 재생, `⌘⇧A`로 대기열에 추가, `⌘⇧R`로 라디오를 시작합니다.
 - 앨범, 내 플레이리스트, 방송에서는 `⌘⇧L`로 [Quicklink](#quicklink)를 만듭니다.
+- 앨범 목록에서 `⌘⇧G`를 누르면 한 줄 목록과 한 줄에 다섯 장씩 놓인 큰 커버가 서로 바뀝니다. 고른 방식은 모든 앨범 목록에 그대로 남습니다.
 - 아티스트와 작곡가에서 `Play Now`를 누르면 셔플로 재생합니다. Roon이 그 자리에서는 일반 재생을 제공하지 않습니다. 라이브러리에 앨범이 하나뿐인 아티스트는 그 앨범을 처음부터 재생합니다.
 - `Set Volume`은 0~100이나 데시벨처럼 Roon이 그 존에 표시하는 단위를 씁니다.
 - Roon은 클래식 작품을 대기열에 한 항목으로 넣습니다. 이때 Now Playing은 `After This Work`로 다음 작품을 보여줍니다. 남은 악장은 Roon이 알려주지 않습니다.
@@ -106,7 +107,7 @@ Quicklink를 만들어 두면 목록을 열지 않고 앨범, 플레이리스트
 @roon 소리 조금 줄여 줘
 ```
 
-- 재생을 시작하면 앨범 아트, 제목, 아티스트, 존이 나오는 화면이 열립니다. `Enter`로 멈추고, `⌘K`에서 모든 조작과 전체 Now Playing 화면(`Show Details`)을 고를 수 있습니다.
+- 재생을 시작하면 `Now Playing`이 열려 무엇이 나오는지 보여 줍니다. `Enter`로 멈추고, `⌘K`에서 모든 조작을 고를 수 있습니다.
 - 조건에 맞는 녹음이 여러 개면 바로 재생하지 않고, 앨범 아트를 나란히 놓은 화면을 엽니다. 화살표 키로 고르고 `Enter`를 누르면 재생합니다. 어느 녹음이든 괜찮으면 "아무 녹음이나"라고 말하면 됩니다.
 - 이 화면은 `Now Playing`과 `Search Roon` 명령에 들어 있습니다. 두 명령 중 하나를 끄면 그 내용을 답변에서 글로 알려줍니다.
 - Raycast 설정의 `AI > Permissions`가 `Auto`이면 묻지 않고 바로 재생할 수 있습니다. 먼저 확인하고 싶으면 `Ask`를 고릅니다.
@@ -182,10 +183,11 @@ Quicklink를 만들어 두면 목록을 열지 않고 앨범, 플레이리스트
 | `src/run.ts` | 연결해서 동작 하나를 실행하고 결과를 알림 |
 | `src/music.ts` | 앨범, 플레이리스트, 방송을 다시 찾아 재생. Quicklink와 AI가 함께 사용 |
 | `src/components/zone-dropdown.tsx`, `src/zone-choices.ts` | 목록의 검색창 옆에 나오는 존 |
+| `src/components/album-view.tsx` | 앨범을 목록으로 볼지 큰 커버로 볼지 고르는 동작 |
 | `src/components/create-quicklink.tsx` | Quicklink를 만드는 동작 |
 | `src/tools/`, `src/ai.ts` | Raycast AI용 도구. 도구마다 파일 하나, 그리고 함께 쓰는 부분 |
 | `src/components/choose-music.tsx`, `src/screens.ts` | 녹음을 고르는 화면, AI 도구가 화면에 넘기는 내용 |
-| `src/picture.ts`, `src/use-covers.ts` | 이 화면들의 그림을 앨범 아트와 글자로 그림 |
+| `src/picture.ts`, `src/use-covers.ts` | Now Playing과 이 화면의 카드를 앨범 아트와 글자로 그림 |
 | `ai.yaml` | Raycast AI에 주는 지침과 평가 |
 | `src/connect.tsx` | 최초 승인용 명령 |
 | `src/use-roon.ts` | 화면과 위젯의 연결 상태 |

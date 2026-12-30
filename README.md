@@ -64,6 +64,7 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 - In a list, `Enter` opens an artist or album and plays a track. `⌘K` shows the rest.
 - For albums and tracks, `⌘⇧N` plays next, `⌘⇧A` adds to the queue and `⌘⇧R` starts radio.
 - For albums, your playlists and stations, `⌘⇧L` creates a [Quicklink](#quicklinks).
+- In a list of albums, `⌘⇧G` switches between the list and large covers, five in a row. All album lists keep the choice.
 - `Play Now` on an artist or composer shuffles their music, because Roon offers no plain play there. If an artist has only one album in your library, it plays from the beginning.
 - `Set Volume` uses the scale Roon shows for the zone, such as 0 to 100 or decibels.
 - Roon queues a classical work as one item. Now Playing then shows what comes `After This Work`, because Roon does not tell which movements are left.
@@ -106,7 +107,7 @@ Only this part needs a paid Raycast plan. Everything else works without one. Men
 @roon turn it down a bit
 ```
 
-- When music starts, a screen opens with the cover, the title, the artists and the zone. `Enter` pauses, and `⌘K` has all controls and `Show Details` for the full Now Playing view.
+- When music starts, `Now Playing` opens and shows it. `Enter` pauses, and `⌘K` has all controls.
 - If several recordings fit, nothing plays yet. A screen opens with their covers side by side. Go to one with the arrow keys and press `Enter`. If you do not mind which one, say "any recording".
 - These screens belong to `Now Playing` and `Search Roon`. If you turn one of these commands off, the answer tells you the same in words.
 - With Raycast's setting `AI > Permissions` on `Auto`, music can start without a question. If you want to confirm first, choose `Ask`.
@@ -182,10 +183,11 @@ The authorization token is saved in Raycast's LocalStorage.
 | `src/run.ts` | Connects, runs one action and reports the result |
 | `src/music.ts` | Finds an album, playlist or station again and plays it, for Quicklinks and the AI |
 | `src/components/zone-dropdown.tsx`, `src/zone-choices.ts` | The zone next to the search field of the lists |
+| `src/components/album-view.tsx` | The choice between a list and large covers for albums |
 | `src/components/create-quicklink.tsx` | The action that creates a Quicklink |
 | `src/tools/`, `src/ai.ts` | Tools for Raycast AI, one file per tool, and what they share |
 | `src/components/choose-music.tsx`, `src/screens.ts` | The screen to choose a recording, and what the AI tools hand over to a screen |
-| `src/picture.ts`, `src/use-covers.ts` | Draw the pictures on these screens from a cover and its text |
+| `src/picture.ts`, `src/use-covers.ts` | Draw the cards in Now Playing and on that screen from a cover and its text |
 | `ai.yaml` | Instructions and evals for Raycast AI |
 | `src/connect.tsx` | Command for the first authorization |
 | `src/use-roon.ts` | Connection state for the views and the widget |

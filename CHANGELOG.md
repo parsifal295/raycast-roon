@@ -5,6 +5,8 @@
 - Create a Quicklink for an album, playlist or station with ⌘⇧L, and play it without opening a list, always in one zone or in the current one
 - The new Play Quicklink command runs these Quicklinks and has to stay turned on
 - Ask Raycast AI to find and play music, to choose among several recordings on a screen with their covers, to say what is playing, and to pause, skip or change the volume in a zone (needs a paid Raycast plan)
+- Now Playing shows the track on a card in the colors of its cover, next to the progress, the zone and the next tracks
+- Switch any list of albums to large covers, five in a row, with ⌘⇧G
 - See next to the search field in which zone music will play when you search or browse, and change it there with ⌘P
 - Select Zone shows which zone Automatic uses, and Show Queue how long the rest of the queue takes
 - Titles in Show Queue no longer repeat the name of the work, and the albums of an artist no longer repeat the artist
