@@ -31,9 +31,10 @@ export default async function offerMusic({ kind, ids, zone: name }: Input) {
     const items = wanted.map(({ title, subtitle, image, search, large }) => {
       return { kind, title, subtitle, image, search, about: ABOUT[kind] ?? subtitle, cover: large };
     });
-    const offer: Offer = { zone: savedZone(zone), items };
+    const isMuted = isRecent && isSilent(zone);
+    const offer: Offer = { zone: savedZone(zone), isMuted, items };
     const isOpen = await showScreen("search", { offer });
-    const room = `${zone.display_name}${isRecent && isSilent(zone) ? ", which is muted" : ""}`;
+    const room = `${zone.display_name}${isMuted ? ", which is muted" : ""}`;
     const notes = [
       isOpen
         ? `Nothing plays yet. The user chooses on a screen that has just opened, and it plays in ${room}. Answer with one short sentence that says so, and do not repeat the titles.`

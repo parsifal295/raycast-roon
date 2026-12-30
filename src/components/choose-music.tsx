@@ -1,14 +1,17 @@
 import { Action, ActionPanel, environment, Grid, Icon, showToast, Toast, useNavigation } from "@raycast/api";
 import { type ReactElement, useMemo, useRef } from "react";
-import { play } from "../music";
+import { type Kind, play } from "../music";
 import NowPlaying from "../now-playing";
 import { type Cover, offerPicture } from "../picture";
 import { inZone, refreshMenuBar, showFailure } from "../run";
 import type { Offer } from "../screens";
 import { useCovers } from "../use-covers";
 import { keywords, Refusal, shorten } from "../view";
+import { MoreActions } from "./more-actions";
 
 type Item = Offer["items"][number];
+
+const QUEUED: Kind[] = ["album", "track", "playlist"];
 
 type TileProps = { item: Item; number: number; cover?: Cover; actions: ReactElement };
 
@@ -31,12 +34,12 @@ function Tile({ item, number, cover, actions }: TileProps) {
 }
 
 /** Shows what fits a request to the AI side by side, and plays the one that is chosen. */
-export function ChooseMusic({ zone, items }: Offer) {
+export function ChooseMusic({ zone, isMuted, items }: Offer) {
   const { push } = useNavigation();
   const covers = useCovers(items.map(({ cover }) => cover));
   const isStarting = useRef(false);
 
-  const start = async ({ about, cover, ...music }: Item) => {
+  const start = async ({ about, cover, ...music }: Item, wanted?: string, done?: string) => {
     // Roon takes seconds for a search, enough to press again.
     if (isStarting.current) return;
     isStarting.current = true;
@@ -47,10 +50,15 @@ export function ChooseMusic({ zone, items }: Offer) {
         if (target.display_name !== zone.name) {
           throw new Refusal("zone", `${zone.name} is now ${target.display_name}. Ask Raycast AI again.`);
         }
-        return play(roon, target, music);
+        return play(roon, target, music, wanted);
       }, zone);
-      await toast.hide();
-      push(<NowPlaying launchContext={{ started: { title: music.title, about, cover, zone } }} />);
+      if (done) {
+        toast.style = Toast.Style.Success;
+        toast.message = `${done} in ${zone.name}`;
+      } else {
+        await toast.hide();
+        push(<NowPlaying launchContext={{ started: { title: music.title, about, cover, zone } }} />);
+      }
       await refreshMenuBar();
     } catch (error) {
       await showFailure(error);
@@ -62,7 +70,7 @@ export function ChooseMusic({ zone, items }: Offer) {
   return (
     <Grid
       navigationTitle="Choose Music"
-      searchBarPlaceholder={`Choose what to play in ${zone.name}`}
+      searchBarPlaceholder={`Choose what to play in ${zone.name}${isMuted ? " (Muted)" : ""}`}
       columns={3}
       aspectRatio="2/3"
       fit={Grid.Fit.Fill}
@@ -76,6 +84,8 @@ export function ChooseMusic({ zone, items }: Offer) {
           actions={
             <ActionPanel>
               <Action title="Play" icon={Icon.Play} onAction={() => start(item)} />
+              {/* Roon queues nothing else. */}
+              {QUEUED.includes(item.kind) ? <MoreActions onAction={(name, done) => start(item, name, done)} /> : null}
             </ActionPanel>
           }
         />

@@ -290,7 +290,8 @@ test("offers what fits on a screen, with all that plays exactly that one", async
     { ...same, image: "b", about, cover: "http://roon/b@600" },
     { ...same, image: "a", about, cover: "http://roon/a@600" },
   ];
-  assert.deepEqual(asJson(opened), [{ name: "search", offer: { zone: { name: "Study", output: "o-Study" }, items } }]);
+  const room = { zone: { name: "Study", output: "o-Study" }, isMuted: false };
+  assert.deepEqual(asJson(opened), [{ name: "search", offer: { ...room, items } }]);
 
   // All of them, because the screen can scroll.
   assert.equal((await call("offer-music", { kind: "album", ids, zone: "Study" })).choices.length, 4);
@@ -330,6 +331,7 @@ test("offers playlists without covers, and nothing that was not found", async ()
   connect([zone("Study", "stopped", [{ ...rest, volume: { ...volume!, is_muted: true } }])], [], playlists);
   await find("jazz", "playlist");
   assert.match((await call("offer-music", both)).notes[0], / it plays in Study, which is muted\. /);
+  assert.equal(opened[1].offer.isMuted, true, "the screen says so too");
 });
 
 test("never plays another recording than the one that was shown, whatever is searched for in between", async () => {

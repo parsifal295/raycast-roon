@@ -40,7 +40,8 @@ function usePicture(started: Started | undefined, roon?: Roon, zone?: Zone) {
   const playing = zone?.now_playing;
   if (roon && playing) {
     const { image_key: key, three_line } = playing;
-    seen.current = { ...three_line, image: key ? roon.imageUrl(key, COVER_SIZE) : undefined };
+    const line2 = three_line.line2?.replaceAll(" / ", " · ");
+    seen.current = { ...three_line, line2, image: key ? roon.imageUrl(key, COVER_SIZE) : undefined };
   }
   const first = { line1: started?.title ?? "", line2: started?.about, line3: undefined, image: started?.cover };
   const { line1, line2, line3: album, image } = seen.current ?? first;
@@ -192,13 +193,13 @@ export default function NowPlaying({ launchContext }: Props) {
                 {zone.is_seek_allowed ? (
                   <>
                     <Action
-                      title="Forward 15 Seconds"
+                      title="Fast Forward 15 Seconds"
                       icon={Icon.ArrowClockwise}
                       shortcut={{ modifiers: ["opt", "shift"], key: "arrowRight" }}
                       onAction={run(() => roon.seekBy(zone, 15))}
                     />
                     <Action
-                      title="Back 15 Seconds"
+                      title="Rewind 15 Seconds"
                       icon={Icon.ArrowCounterClockwise}
                       shortcut={{ modifiers: ["opt", "shift"], key: "arrowLeft" }}
                       onAction={run(() => roon.seekBy(zone, -15))}

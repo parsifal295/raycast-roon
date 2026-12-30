@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Icon, type Keyboard, List, showToast, Toast } from "@raycast/api";
+import { Action, ActionPanel, Icon, List, showToast, Toast } from "@raycast/api";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   type BrowseApi,
@@ -13,14 +13,16 @@ import {
   searcher,
 } from "../browse";
 import { findCovers, type LibraryPictures, libraryPictures } from "../covers";
-import { ACTION_ICONS, iconFor, isService } from "../icons";
+import { iconFor, isService } from "../icons";
 import { linkable } from "../music";
 import type { Roon } from "../roon";
 import { explain, showFailure } from "../run";
 import { useRoon } from "../use-roon";
-import { noZone, type Zone } from "../view";
+import { noZone } from "../view";
 import { CreateQuicklink } from "./create-quicklink";
+import { MoreActions } from "./more-actions";
 import { NotConnected } from "./not-connected";
+import { type CurrentZone, useCurrentZone, ZoneDropdown } from "./zone-dropdown";
 
 type Shared = {
   api: BrowseApi;
@@ -29,9 +31,8 @@ type Shared = {
   search: ReturnType<typeof searcher>;
   imageUrl: Roon["imageUrl"];
   library: () => Promise<LibraryPictures>;
-  // Where music goes, or why it can go nowhere.
-  target: () => Zone | string;
-  zones: () => Zone[];
+  // Where music goes. Kept while the connection is lost, so that playing something then reports that and not a missing zone.
+  current: CurrentZone;
   // The text of the search that led to what is shown.
   query?: string;
 };
@@ -39,23 +40,13 @@ type Connected = { shared: Shared; isOffline: boolean; isConnected: boolean };
 // Search results come with the session and the text they belong to.
 type Level = { list?: BrowseList; items: BrowseItem[]; session?: BrowseSession; query?: string };
 
-// Roon's own names for what can be done with music besides playing it now.
-const MORE_ACTIONS: { name: string; title: string; done: string; key: Keyboard.KeyEquivalent }[] = [
-  { name: "Add Next", title: "Play Next", done: "Plays next", key: "n" },
-  { name: "Queue", title: "Add to Queue", done: "Added to the queue", key: "a" },
-  { name: "Start Radio", title: "Start Radio", done: "Started radio", key: "r" },
-];
-
 type Empty = { title: string; description: string };
 type BrowserProps = { hierarchy: Hierarchy; placeholder: string; initialText?: string; empty?: Empty };
 
 export function Browser({ hierarchy, placeholder, initialText, empty }: BrowserProps) {
-  const { roon, zone, chosen, isLoading } = useRoon();
-  const target = useRef<Zone | string>("");
-  // Kept while the connection is lost, so that playing something then reports that and not a missing zone.
-  if (roon) target.current = zone ?? noZone(roon.zones, chosen);
-  const zones = useRef<Zone[]>([]);
-  if (roon) zones.current = roon.zones;
+  const state = useRoon();
+  const { roon, isLoading } = state;
+  const current = useCurrentZone(state);
 
   const connected = useRef(false);
   connected.current ||= !!roon;
@@ -65,7 +56,7 @@ export function Browser({ hierarchy, placeholder, initialText, empty }: BrowserP
     () => {
       if (!roon) return undefined;
       let library: Promise<LibraryPictures> | undefined;
-      const zoneId = () => (typeof target.current === "string" ? undefined : target.current.zone_id);
+      const zoneId = () => current.get().zone?.zone_id;
       const newSession = () => new BrowseSession(roon, hierarchy, zoneId);
       return {
         api: roon,
@@ -79,8 +70,7 @@ export function Browser({ hierarchy, placeholder, initialText, empty }: BrowserP
             library = undefined;
             throw error;
           })),
-        target: () => target.current,
-        zones: () => zones.current,
+        current,
       };
     },
     // `roon` changes with every zone update, but its functions stay valid, so the browsing position is kept.
@@ -275,8 +265,8 @@ function LevelView(props: {
 
   const play = async (item: BrowseItem, wanted?: string, done?: string) => {
     // Read once, so that the message names the zone the music goes to.
-    const zone = own!.target();
-    if (typeof zone === "string") return showFailure(zone);
+    const { zone, zones, chosen } = own!.current.get();
+    if (!zone) return showFailure(noZone(zones, chosen));
     const toast = await showToast({ style: Toast.Style.Animated, title: item.title });
     try {
       // The keys of the closed list no longer work, so a press from before it was back takes the same item in the new one.
@@ -318,28 +308,18 @@ function LevelView(props: {
         }
       />
     );
-    const { hierarchy, zones, query: search } = own!;
+    const { hierarchy, current, query: search } = own!;
     const music = linkable(item, list!, { hierarchy, inService, search });
     const link = music ? (
       <ActionPanel.Section key="link">
-        <CreateQuicklink music={music} zones={zones()} />
+        <CreateQuicklink music={music} zones={current.get().zones} />
       </ActionPanel.Section>
     ) : null;
     if (isAction) return [playNow, link];
     // Categories such as Albums have no picture and nothing to queue.
     const more =
       item.hint === "action_list" || item.image_key ? (
-        <ActionPanel.Section key="more">
-          {MORE_ACTIONS.map(({ name, title, done, key }) => (
-            <Action
-              key={name}
-              title={title}
-              icon={ACTION_ICONS[name]}
-              shortcut={{ modifiers: ["cmd", "shift"], key }}
-              onAction={() => play(item, name, done)}
-            />
-          ))}
-        </ActionPanel.Section>
+        <MoreActions key="more" onAction={(name, done) => play(item, name, done)} />
       ) : null;
     return item.hint === "action_list" ? [playNow, open, more, link] : [open, playNow, more, link];
   };
@@ -357,6 +337,7 @@ function LevelView(props: {
       isLoading={!isOffline && (isLoading || isTyping)}
       navigationTitle={title}
       searchBarPlaceholder={placeholder}
+      searchBarAccessory={shared && <ZoneDropdown current={shared.current} />}
       filtering={false}
       onSearchTextChange={
         onQuery ??
@@ -377,7 +358,8 @@ function LevelView(props: {
           // Not the item key, which changes when the list is loaded again, and the selection would go back to the top.
           key={`${itemId(item)}-${index}`}
           title={item.title}
-          subtitle={item.subtitle ?? undefined}
+          // The albums of an artist all name that artist again.
+          subtitle={item.subtitle === list?.title ? undefined : (item.subtitle ?? undefined)}
           accessories={hasNoAlbums ? [{ text: "No albums in your library" }] : undefined}
           icon={iconFor(
             { ...item, image_key: item.image_key ?? covers.get(itemId(item)) },

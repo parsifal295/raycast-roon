@@ -49,7 +49,11 @@
       "title": "Now Playing",
       "subtitle": "Roon",
       "description": "See the current track with its cover, full title and progress, and control it.",
-      "mode": "view"
+      "mode": "view",
+      "keywords": [
+        "current track",
+        "song"
+      ]
     },
     {
       "name": "search",
@@ -76,7 +80,10 @@
       "title": "Play Live Radio",
       "subtitle": "Roon",
       "description": "Play one of your Roon live radio stations.",
-      "mode": "view"
+      "mode": "view",
+      "keywords": [
+        "station"
+      ]
     },
     {
       "name": "play-quicklink",
@@ -90,14 +97,21 @@
       "title": "Show Queue",
       "subtitle": "Roon",
       "description": "See what plays next, and jump to any track in the queue.",
-      "mode": "view"
+      "mode": "view",
+      "keywords": [
+        "up next"
+      ]
     },
     {
       "name": "select-zone",
       "title": "Select Zone",
       "subtitle": "Roon",
       "description": "Choose the zone to control, or move the music to another zone.",
-      "mode": "view"
+      "mode": "view",
+      "keywords": [
+        "room",
+        "speaker"
+      ]
     },
     {
       "name": "menu-bar",
@@ -123,35 +137,53 @@
       "title": "Toggle Play or Pause",
       "subtitle": "Roon",
       "description": "Play or pause the current zone.",
-      "mode": "no-view"
+      "mode": "no-view",
+      "keywords": [
+        "resume",
+        "stop"
+      ]
     },
     {
       "name": "next-track",
       "title": "Next Track",
       "subtitle": "Roon",
       "description": "Skip to the next track.",
-      "mode": "no-view"
+      "mode": "no-view",
+      "keywords": [
+        "skip"
+      ]
     },
     {
       "name": "previous-track",
       "title": "Previous Track",
       "subtitle": "Roon",
       "description": "Go back to the previous track.",
-      "mode": "no-view"
+      "mode": "no-view",
+      "keywords": [
+        "back"
+      ]
     },
     {
       "name": "rewind",
       "title": "Rewind",
       "subtitle": "Roon",
       "description": "Rewind the current track by 15 seconds.",
-      "mode": "no-view"
+      "mode": "no-view",
+      "keywords": [
+        "seek",
+        "skip back"
+      ]
     },
     {
       "name": "fast-forward",
       "title": "Fast Forward",
       "subtitle": "Roon",
       "description": "Fast forward the current track by 15 seconds.",
-      "mode": "no-view"
+      "mode": "no-view",
+      "keywords": [
+        "seek",
+        "skip ahead"
+      ]
     },
     {
       "name": "toggle-shuffle",
@@ -192,7 +224,11 @@
       "title": "Toggle Mute",
       "subtitle": "Roon",
       "description": "Mute or unmute the current zone.",
-      "mode": "no-view"
+      "mode": "no-view",
+      "keywords": [
+        "unmute",
+        "silence"
+      ]
     },
     {
       "name": "set-volume",

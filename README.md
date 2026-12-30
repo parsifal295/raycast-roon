@@ -74,7 +74,8 @@ This is an unofficial extension, not affiliated with or endorsed by Roon Labs. R
 
 By default, commands and the widget stay with the zone you used last, so you can pause and resume in the same room. They move to another zone when music starts there and yours is not playing. A zone that was playing already takes over after an hour.
 If your zone is gone, or nothing has been used yet, commands use a zone that is playing. If nothing is playing and it is not clear which zone you mean, they ask you to choose one instead of starting music in a room you did not mean.
-A zone chosen in `Select Zone` is used for everything until you choose `Automatic` again. If that zone is missing, nothing falls back to another zone, so you cannot control music in another room by mistake. Grouping, ungrouping or renaming a zone in Roon keeps the choice.
+`Search Roon`, `Browse Library`, `Play Playlist` and `Play Live Radio` show next to the search field in which zone music will play, and whether it is muted. `⌘P` changes it there, for all commands, like `Select Zone`.
+A zone chosen in one of these ways is used for everything until you choose `Automatic` again. If that zone is missing, nothing falls back to another zone, so you cannot control music in another room by mistake. Grouping, ungrouping or renaming a zone in Roon keeps the choice.
 
 ## Quicklinks
 
@@ -112,7 +113,8 @@ Only this part needs a paid Raycast plan. Everything else works without one. Men
 - Only what was found in Roon is played, and only in the zone that is named. If that recording or zone is gone by then, nothing plays.
 - If the zone is muted, the screen and the answer say so.
 - The AI is told to ask when nothing fits, or when it is not clear which room you mean.
-- It cannot add to the queue, move music to another zone or change playlists.
+- On the screen with several recordings, `⌘⇧N` plays one next, `⌘⇧A` adds it to the queue and `⌘⇧R` starts radio.
+- The AI itself cannot add to the queue, move music to another zone or change playlists.
 
 ## Widget
 
@@ -179,6 +181,7 @@ The authorization token is saved in Raycast's LocalStorage.
 | `src/icons.ts` | Icons and covers in lists |
 | `src/run.ts` | Connects, runs one action and reports the result |
 | `src/music.ts` | Finds an album, playlist or station again and plays it, for Quicklinks and the AI |
+| `src/components/zone-dropdown.tsx`, `src/zone-choices.ts` | The zone next to the search field of the lists |
 | `src/components/create-quicklink.tsx` | The action that creates a Quicklink |
 | `src/tools/`, `src/ai.ts` | Tools for Raycast AI, one file per tool, and what they share |
 | `src/components/choose-music.tsx`, `src/screens.ts` | The screen to choose a recording, and what the AI tools hand over to a screen |
