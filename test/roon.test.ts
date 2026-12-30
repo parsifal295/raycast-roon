@@ -965,7 +965,8 @@ test("takes a queued track for played only when Roon shows or says so", { timeou
 test("plays a work from its first movement, also while a later one plays", { timeout: 20_000 }, async () => {
   const { connectRoon } = bundleRoon();
   const core = fakeCore();
-  // What the real one reports: a work of 5584 seconds with movements of 419, 350 and 224 seconds, and two tracks.
+  // A work of 5584 seconds and two tracks. The first movement is as short as an introduction.
+  const lengths = [8, 350, 224];
   const line = (line1: string) => ({ three_line: { line1 } });
   core.queue = [
     { queue_item_id: 7, length: 5584, ...line("Work") },
@@ -979,8 +980,8 @@ test("plays a work from its first movement, also while a later one plays", { tim
   const at = (state: string, movement: number, seek_position: number | null) => ({
     ...core.zones[0],
     state,
-    queue_time_remaining: 6084 - [0, 419, 769][movement] - (seek_position ?? 0),
-    now_playing: { length: [419, 350, 224][movement], seek_position, ...line(`${state} ${movement} ${seek_position}`) },
+    queue_time_remaining: 6084 - [0, 8, 358][movement] - (seek_position ?? 0),
+    now_playing: { length: lengths[movement], seek_position, ...line(`${state} ${movement} ${seek_position}`) },
   });
   const show = async (...args: Parameters<typeof at>) => {
     const next = at(...args);
@@ -988,7 +989,7 @@ test("plays a work from its first movement, also while a later one plays", { tim
     await until(() => roon.zones[0].now_playing.three_line.line1 === next.now_playing.three_line.line1);
   };
   const play = () => roon.playFromHere(roon.zones[0], { queue_item_id: 7 });
-  for (const position of [0, 418]) {
+  for (const position of [0, 7]) {
     await show("playing", 0, position);
     await play();
     assert.deepEqual([core.seeks.splice(0), core.controls.splice(0), core.played], [[["absolute", 0]], ["play"], []]);
@@ -1004,8 +1005,8 @@ test("plays a work from its first movement, also while a later one plays", { tim
     await until(() => core.played.length);
     // The movement goes on, is moved back to its beginning, or gives way to the next one.
     for (const [seek_position, queue_time_remaining] of [
-      [5, 5660],
-      [0, 5665],
+      [5, 6071],
+      [0, 6076],
     ]) {
       core.push({ zones_seek_changed: [{ zone_id: "Desk", seek_position, queue_time_remaining }] });
     }
