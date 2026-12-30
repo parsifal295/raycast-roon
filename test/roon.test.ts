@@ -141,6 +141,9 @@ test("finds a zone again after grouping, ungrouping and renaming", () => {
   // Two zones may have the same name.
   const twin = { ...kitchen, display_name: "Study" };
   assert.equal(findZone([twin, study], savedZone(study)), study);
+  // While the study is off, the other one does not take its place.
+  assert.equal(findZone([twin], savedZone(study)), undefined);
+  assert.equal(findZone([twin], { name: "study" }), twin);
 });
 
 test("drops the repeated work name from classical titles", () => {

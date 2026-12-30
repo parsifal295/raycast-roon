@@ -301,6 +301,7 @@ test("reads only links it understands", () => {
     { ...good, zone: null },
     { ...good, zone: { output: "1" } },
     { ...good, zone: { name: "Study", output: 1 } },
+    { ...good, zone: { name: "Study" } },
   ];
   for (const context of bad) assert.equal(readLink(context as never), undefined, JSON.stringify(context));
 });
@@ -369,10 +370,12 @@ test("does not guess between zones with the same name, and never toggles by mist
   assert.match(await said(setVolume(roon, { ...living, outputs }, "60")), /0 takes a level from 0 to 50/);
   assert.deepEqual(sent, []);
   assert.equal(await control(roon, { ...living, state: "playing" }, "pause"), "Paused");
+  assert.equal(await control(roon, { ...living, state: "playing", is_pause_allowed: false }, "pause"), "Paused");
+  assert.equal(await control(roon, { ...living, state: "paused" }, "play"), "Playing");
   // A group that is muted in part.
   assert.equal(await mute(roon, { ...living, outputs }, false), "Unmuted");
   assert.equal(await setVolume(roon, { ...living, outputs }, " 40 "), "Volume 40");
-  assert.deepEqual(sent, ["playpause", false, false, 40, 40]);
+  assert.deepEqual(sent, ["pause", "stop", "play", false, false, 40, 40]);
   assert.deepEqual(
     describeZone({ ...living, outputs }, true).outputs.map(({ volume }) => volume),
     ["Muted", "28"],
@@ -402,14 +405,20 @@ async function bundleRun() {
   writeFileSync(
     roon,
     `exports.zones = [];
-     exports.connectRoon = async ({ onChange }) => (setImmediate(() => onChange({ zones: exports.zones })), () => {});`,
+     exports.connection = { late: 0, stopped: 0 };
+     exports.connectRoon = async ({ onChange }) => {
+       const { connection, zones } = exports;
+       if (connection.late) await new Promise((resolve) => setTimeout(resolve, connection.late));
+       setImmediate(() => onChange({ zones }));
+       return () => void connection.stopped++;
+     };`,
   );
   writeFileSync(
     entry,
     `export * from ${JSON.stringify(resolve("src/run.ts"))};
      export { Refusal } from ${JSON.stringify(resolve("src/view.ts"))};
      export { saved, shown, opened } from "@raycast/api";
-     export { zones } from ${JSON.stringify(roon)};`,
+     export { connection, zones } from ${JSON.stringify(roon)};`,
   );
   const require = createRequire(import.meta.url);
   await require("esbuild").build({
@@ -479,6 +488,21 @@ test("uses the zone that is asked for or none, and remembers it only when someth
     ],
   );
   assert.deepEqual(shown, []);
+});
+
+test("ends a connection that is only there when nobody waits for it any more", async () => {
+  const { withRoon, connection } = await bundleRun();
+  connection.stopped = 0;
+  await withRoon(async () => undefined);
+  assert.equal(connection.stopped, 1);
+  connection.late = 300;
+  let isRun = false;
+  const task = async () => void (isRun = true);
+  assert.equal(await said(withRoon(task, () => false)), "Not wanted any more");
+  assert.equal(connection.stopped, 1);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.equal(connection.stopped, 2);
+  assert.equal(isRun, false);
 });
 
 test("knows a list of albums by what is in it, because Roon names it after an artist or an editor", () => {
