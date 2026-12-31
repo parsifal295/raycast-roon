@@ -1088,6 +1088,26 @@ test("asks again for the state of a zone that grouping has just made", { timeout
   core.server.close();
 });
 
+test("leaves nothing behind when it cannot start", { timeout: 10_000 }, async () => {
+  const { connectRoon } = bundleRoon();
+  const turn = makeTurn();
+  const exits = process.listenerCount("exit");
+  let loads = 0;
+  const load = async () => {
+    loads++;
+    throw new Error("The database is locked");
+  };
+  const start = (polite: boolean) =>
+    connectRoon({ store: { load, save: () => {} }, turn, polite, onChange: () => assert.fail("Connected") });
+  for (const polite of [false, true]) {
+    await assert.rejects(start(polite), /The database is locked/);
+    assert.equal(turn.holder(), undefined, "others need not wait");
+    assert.equal(process.listenerCount("exit"), exits);
+  }
+  await pause(1500);
+  assert.equal(loads, 2, "nothing tries again on its own");
+});
+
 test(
   "gives every Mac an id of its own, and keeps the approval of an earlier version",
   { timeout: 10_000 },

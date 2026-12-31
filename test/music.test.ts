@@ -368,6 +368,10 @@ test("does not guess between zones with the same name, and never toggles by mist
     volume: { type: "number", min: 0, max: index ? 100 : 50, value: 28, is_muted },
   }));
   assert.match(await said(setVolume(roon, { ...living, outputs }, "60")), /0 takes a level from 0 to 50/);
+  // 0 would mute the first one and turn the amplifier all the way up.
+  const amplifier = { output_id: "2", display_name: "2", volume: { type: "db", min: -80, max: 0, value: -30 } };
+  const mixed = { ...living, outputs: [...outputs, amplifier] };
+  assert.match(await said(setVolume(roon, mixed, "0")), /^The outputs of Living Room have different volume scales$/);
   assert.deepEqual(sent, []);
   assert.equal(await control(roon, { ...living, state: "playing" }, "pause"), "Paused");
   assert.equal(await control(roon, { ...living, state: "playing", is_pause_allowed: false }, "pause"), "Paused");

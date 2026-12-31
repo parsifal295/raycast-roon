@@ -127,3 +127,50 @@ test("loads covers from the Roon Server alone, and no more than a cover takes", 
     server.close();
   }
 });
+
+test("a screen says that it is not connected when what is saved cannot be read", async () => {
+  const [react, raycast, bundle] = ["react.cjs", "raycast-broken.cjs", "use-roon.cjs"].map((name) =>
+    join(realpathSync(tmpdir()), `${process.pid}-screens-${name}`),
+  );
+  // Just enough to run the effects once and to see what they set.
+  writeFileSync(
+    react,
+    `exports.unmount = undefined;
+     const set = (exports.set = []);
+     exports.useState = (value) => [value, (next) => void set.push(next)];
+     exports.useEffect = (effect, needs) => void (needs.length || (exports.unmount = effect()));`,
+  );
+  writeFileSync(
+    raycast,
+    `const toasts = (exports.toasts = []);
+     exports.environment = { supportPath: "/nowhere" };
+     exports.Toast = { Style: {} };
+     exports.LaunchType = {};
+     exports.showFailureToast = async (error) => void toasts.push(error);
+     exports.LocalStorage = { getItem: async () => { throw new Error("The database is locked"); } };`,
+  );
+  const require = createRequire(import.meta.url);
+  await require("esbuild").build({
+    stdin: {
+      contents: `export { useRoon } from "./src/use-roon.ts"; export { toasts } from "@raycast/api"; export * as react from "react";`,
+      resolveDir: resolve("."),
+    },
+    bundle: true,
+    platform: "node",
+    outfile: bundle,
+    alias: { "@raycast/api": raycast, react, "@raycast/utils": raycast },
+  });
+  const { useRoon, toasts, react: hooks } = require(bundle);
+  // An error that nobody handles fails this test.
+  for (const polite of [false, true]) {
+    hooks.set.length = 0;
+    useRoon({ polite });
+    await new Promise((next) => setTimeout(next, 50));
+    assert.deepEqual(hooks.set, [undefined, false, undefined, false]);
+    hooks.unmount();
+  }
+  useRoon();
+  hooks.unmount();
+  await new Promise((next) => setTimeout(next, 50));
+  assert.equal(toasts.length, 1, "only for a screen that is open");
+});
